@@ -1129,6 +1129,35 @@ export function createApp() {
     }
   });
 
+  // AT AI-compatible order-created webhook. The Admin Panel documentation
+  // uses /api/webhooks/at-ai/order-created as the target path; normalize its
+  // order payload into the CRM's existing integration webhook contract.
+  app.post("/api/webhooks/at-ai/order-created", async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const orderData = (body as any).data || (body as any).order || body;
+      const result = adminPanelClient.handleIncomingWebhook({
+        event: (body as any).event || 'order.created',
+        entity: 'order',
+        data: orderData
+      });
+
+      // The history API remains the source of truth. Refresh the CRM copy
+      // after accepting the notification instead of trusting an unvalidated
+      // webhook body as the complete order record.
+      syncEngine.syncLiveOrders().catch((error) => {
+        console.error('[AT AI webhook] Live order refresh failed:', error);
+      });
+
+      res.status(202).json({
+        ...result,
+        message: 'Order-created webhook accepted; live order synchronization started.'
+      });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message || "Failed to process AT AI order webhook" });
+    }
+  });
+
   // =========================================================================
   // INTERNAL CRM AI AGENT ("JARVIS") ENDPOINTS
   // =========================================================================
