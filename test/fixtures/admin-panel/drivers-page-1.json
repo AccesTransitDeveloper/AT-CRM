@@ -1,0 +1,39 @@
+{
+  "code": 200,
+  "data": {
+    "users": [
+      {
+        "_id": "driver-fixture-active",
+        "firstName": "Driver",
+        "lastName": "Active",
+        "countryPhoneCode": "+1",
+        "phone": "5550100",
+        "email": "driver-active@example.invalid",
+        "tlcLicenseNumber": "REDACTED-TLC-001",
+        "status": 1,
+        "vehicleDetail": {
+          "type": "WAV",
+          "make": "Accessible",
+          "model": "Van",
+          "plateNumber": "REDACTED-001",
+          "year": 2024,
+          "isWheelchairAccessible": true
+        },
+        "isOnline": true,
+        "updatedAt": "2026-08-21T10:00:00.000Z"
+      },
+      {
+        "_id": "driver-fixture-inactive",
+        "fullName": "Driver Inactive",
+        "phone": "5550101",
+        "status": 2,
+        "vehicleDetail": {
+          "type": "Green",
+          "plateNumber": "REDACTED-002",
+          "year": 2022
+        },
+        "updatedAt": "2026-08-21T10:01:00.000Z"
+      }
+    ]
+  }
+}

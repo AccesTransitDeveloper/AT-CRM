@@ -1,0 +1,31 @@
+{
+  "code": 200,
+  "data": {
+    "users": [
+      {
+        "_id": "driver-fixture-pending",
+        "fullName": "Driver Pending",
+        "phoneNumber": "5550102",
+        "status": 3,
+        "vehicleDetail": {
+          "type": "WAV",
+          "plateNumber": "REDACTED-003",
+          "year": 2023
+        },
+        "updatedAt": "2026-08-21T10:02:00.000Z"
+      },
+      {
+        "_id": "driver-fixture-rejected",
+        "fullName": "Driver Rejected",
+        "phoneNumber": "5550103",
+        "status": 4,
+        "vehicleDetail": {
+          "type": "Black",
+          "plateNumber": "REDACTED-004",
+          "year": 2021
+        },
+        "updatedAt": "2026-08-21T10:03:00.000Z"
+      }
+    ]
+  }
+}

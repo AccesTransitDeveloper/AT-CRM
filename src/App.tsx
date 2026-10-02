@@ -16,6 +16,7 @@ import { ApiExplorerView } from './components/api-explorer/ApiExplorerView';
 import { EmployeesView } from './components/employees/EmployeesView';
 import { EmployeeProfileView } from './components/employees/EmployeeProfileView';
 import { FaceLoginModal } from './components/auth/FaceLoginModal';
+import { DriverStorageAccessModal } from './components/auth/DriverStorageAccessModal';
 import { SelfRegistrationModal } from './components/employees/SelfRegistrationModal';
 import { EmployeeLocationConsentModal } from './components/employees/EmployeeLocationConsentModal';
 import { ReferralLandingPage } from './components/referrals/ReferralLandingPage';
@@ -147,9 +148,9 @@ export default function App() {
       setDrivers(prev => prev.map(d => d.id === id ? updated : d));
       showToast(`Driver status changed to "${status.toUpperCase()}"`, 'success');
       loadData();
-    } catch {
-      setDrivers(prev => prev.map(d => d.id === id ? { ...d, status, rejectionReason: reason } : d));
-      showToast(`Driver status updated to "${status.toUpperCase()}"`, 'success');
+    } catch (error: any) {
+      showToast(error.message || 'Driver status was not saved', 'error');
+      throw error;
     }
   };
 
@@ -159,32 +160,9 @@ export default function App() {
       setDrivers(prev => [created, ...prev]);
       showToast(`New driver application for "${created.fullName}" registered!`, 'success');
       loadData();
-    } catch {
-      const newD: Driver = {
-        id: `drv-${Date.now()}`,
-        fullName: driverData.fullName || 'New Driver',
-        phone: driverData.phone || '',
-        email: driverData.email || '',
-        tlcLicenseNumber: driverData.tlcLicenseNumber || `TLC-${Math.floor(1000000 + Math.random() * 9000000)}`,
-        vehicleType: driverData.vehicleType || 'Green',
-        vehicleMakeModel: driverData.vehicleMakeModel || 'Toyota Prius Hybrid',
-        vehiclePlate: driverData.vehiclePlate || 'T992104C',
-        vehicleYear: driverData.vehicleYear || 2023,
-        isWheelchairAccessible: driverData.vehicleType === 'WAV',
-        documents: {
-          driverLicense: 'https://images.unsplash.com/photo-1557804506-669a67965ba0?w=600&auto=format&fit=crop&q=80',
-          insurance: 'https://images.unsplash.com/photo-1450133064473-71024230f91b?w=600&auto=format&fit=crop&q=80',
-          registration: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80'
-        },
-        operatingBoroughs: driverData.operatingBoroughs || ['Jackson Heights'],
-        status: driverData.status || 'applied',
-        rating: 5.0,
-        totalTrips: 0,
-        joinedDate: new Date().toISOString().split('T')[0],
-        isOnline: false
-      };
-      setDrivers(prev => [newD, ...prev]);
-      showToast(`New driver "${newD.fullName}" added!`, 'success');
+    } catch (error: any) {
+      showToast(error.message || 'Driver application was not saved', 'error');
+      throw error;
     }
   };
 
@@ -194,8 +172,9 @@ export default function App() {
       setDrivers(prev => prev.map(d => d.id === id ? updated : d));
       showToast('Driver profile updated', 'success');
       loadData();
-    } catch {
-      setDrivers(prev => prev.map(d => d.id === id ? { ...d, ...updates } : d));
+    } catch (error: any) {
+      showToast(error.message || 'Driver profile was not saved', 'error');
+      throw error;
     }
   };
 
@@ -205,8 +184,9 @@ export default function App() {
       setDrivers(prev => prev.filter(d => d.id !== id));
       showToast('Driver removed from fleet', 'info');
       loadData();
-    } catch {
-      setDrivers(prev => prev.filter(d => d.id !== id));
+    } catch (error: any) {
+      showToast(error.message || 'Driver was not deleted', 'error');
+      throw error;
     }
   };
 
@@ -645,6 +625,7 @@ export default function App() {
       </footer>
 
       {/* Face ID Login Modal */}
+      <DriverStorageAccessModal />
       <FaceLoginModal
         isOpen={isFaceLoginModalOpen}
         onClose={() => setIsFaceLoginModalOpen(false)}

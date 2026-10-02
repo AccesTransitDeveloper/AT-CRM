@@ -1324,6 +1324,11 @@ class DatabaseStore {
     return this.drivers.find(d => d.id === id);
   }
 
+  hydrateDriverStorage(drivers: Driver[], documents: ComplianceDocument[]) {
+    this.drivers = [...drivers, ...this.drivers.filter(driver => !driver.id.startsWith("app-"))];
+    this.complianceDocs = documents;
+  }
+
   createDriver(data: Partial<Driver>): Driver {
     const newId = data.id || `drv-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
     const newDriver: Driver = {
@@ -1333,17 +1338,14 @@ class DatabaseStore {
       fullName: data.fullName || 'New Driver',
       phone: data.phone || '',
       email: data.email || '',
+      avatarUrl: data.avatarUrl,
       tlcLicenseNumber: data.tlcLicenseNumber || `TLC-${Math.floor(1000000 + Math.random() * 9000000)}`,
       vehicleType: data.vehicleType || 'Green',
       vehicleMakeModel: data.vehicleMakeModel || 'Toyota Camry Hybrid',
       vehiclePlate: data.vehiclePlate || `T${Math.floor(100000 + Math.random() * 900000)}C`,
       vehicleYear: data.vehicleYear || 2023,
       isWheelchairAccessible: data.vehicleType === 'WAV' || Boolean(data.isWheelchairAccessible),
-      documents: data.documents || {
-        driverLicense: 'https://images.unsplash.com/photo-1557804506-669a67965ba0?w=600&auto=format&fit=crop&q=80',
-        insurance: 'https://images.unsplash.com/photo-1450133064473-71024230f91b?w=600&auto=format&fit=crop&q=80',
-        registration: 'https://images.unsplash.com/photo-1554224155-8d04cb21cd6c?w=600&auto=format&fit=crop&q=80'
-      },
+      documents: data.documents || { driverLicense: '', insurance: '', registration: '' },
       operatingBoroughs: data.operatingBoroughs && data.operatingBoroughs.length > 0 ? data.operatingBoroughs : ['Jackson Heights', 'Jamaica'],
       status: data.status || 'applied',
       rating: 5.0,

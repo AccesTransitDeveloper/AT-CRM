@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { DriverDetailModal } from './DriverDetailModal';
 import { useTranslation } from '../../lib/i18n';
+import { api } from '../../lib/api';
 
 
 interface DriversViewProps {
@@ -69,6 +70,9 @@ export const DriversView: React.FC<DriversViewProps> = ({
   const [driverTrips, setDriverTrips] = useState<any[]>([]);
   const [activeTabInDrawer, setActiveTabInDrawer] = useState<'details' | 'documents' | 'trips'>('details');
   const [inspectDocUrl, setInspectDocUrl] = useState<string | null>(null);
+  const [applicationFiles, setApplicationFiles] = useState<Record<string, File>>({});
+  const [savingApplication, setSavingApplication] = useState(false);
+  const [applicationError, setApplicationError] = useState('');
 
   const getStatusLabel = (status: DriverStatus) => {
     switch (status) {
@@ -155,12 +159,26 @@ export const DriversView: React.FC<DriversViewProps> = ({
 
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newDriver.fullName || !newDriver.phone) return;
-    await onCreateDriver({
-      ...newDriver,
-      isWheelchairAccessible: newDriver.vehicleType === 'WAV'
-    });
+    if (!newDriver.fullName || !newDriver.phone || savingApplication) return;
+    setSavingApplication(true); setApplicationError('');
+    try {
+      const uploaded: Record<string, string> = {};
+      for (const [key, file] of Object.entries(applicationFiles) as [string, File][]) {
+        uploaded[key] = (await api.uploadDriverFile(file)).fileUrl;
+      }
+      await onCreateDriver({
+        ...newDriver,
+        avatarUrl: uploaded.photo,
+        documents: { driverLicense: uploaded.driverLicense || '', insurance: uploaded.insurance || '',
+          registration: uploaded.registration || '' },
+        isWheelchairAccessible: newDriver.vehicleType === 'WAV'
+      });
+    } catch (error: any) {
+      setApplicationError(error.message || 'Application was not saved');
+      return;
+    } finally { setSavingApplication(false); }
     setIsAddModalOpen(false);
+    setApplicationFiles({});
     setNewDriver({
       fullName: '',
       phone: '',
@@ -719,6 +737,26 @@ export const DriversView: React.FC<DriversViewProps> = ({
                 </div>
               </div>
 
+              <fieldset disabled={savingApplication} className="space-y-3 border-t border-slate-800 pt-3">
+                <legend className="text-slate-300 font-semibold">Private photographs and documents</legend>
+                <p className="text-slate-500">PDF, JPEG, PNG or WebP. Maximum 4 MB per file.</p>
+                {[
+                  ['photo', 'Driver photograph'],
+                  ['driverLicense', 'Driver license'],
+                  ['insurance', 'Insurance'],
+                  ['registration', 'Vehicle registration']
+                ].map(([key, label]) => <label key={key} className="block text-slate-400">
+                  {label}
+                  <input type="file" accept={key === 'photo' ? 'image/jpeg,image/png,image/webp' : 'application/pdf,image/jpeg,image/png,image/webp'}
+                    className="block w-full mt-1 text-slate-300" onChange={e => {
+                      const file = e.target.files?.[0];
+                      setApplicationFiles(previous => {
+                        const next = { ...previous }; if (file) next[key] = file; else delete next[key]; return next;
+                      });
+                    }} />
+                </label>)}
+              </fieldset>
+              {applicationError && <p role="alert" className="text-red-400">{applicationError}</p>}
               <div className="pt-3 border-t border-slate-800 flex justify-end space-x-2">
                 <button
                   type="button"
@@ -729,9 +767,10 @@ export const DriversView: React.FC<DriversViewProps> = ({
                 </button>
                 <button
                   type="submit"
+                  disabled={savingApplication}
                   className="px-4 py-1.5 bg-sky-600 hover:bg-sky-500 text-white rounded-lg font-semibold shadow-sm"
                 >
-                  {t('drivers.registerDriver')}
+                  {savingApplication ? 'Saving application…' : t('drivers.registerDriver')}
                 </button>
               </div>
             </form>

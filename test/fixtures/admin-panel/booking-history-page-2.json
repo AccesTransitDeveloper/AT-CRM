@@ -1,0 +1,59 @@
+{
+  "code": 200,
+  "data": {
+    "bookings": [
+      {
+        "_id": "booking-fixture-en-route",
+        "uniqueId": "REDACTED-BOOKING-003",
+        "status": 40,
+        "customerDetail": {
+          "fullName": "Passenger Three",
+          "phone": "5550202"
+        },
+        "pickupAddress": {
+          "address": "REDACTED PICKUP",
+          "city": "Queens"
+        },
+        "destinationAddresses": [
+          {
+            "address": "REDACTED DROPOFF",
+            "city": "Queens"
+          }
+        ],
+        "bookingInvoice": {
+          "estimated": {
+            "total": 37
+          }
+        },
+        "createdAt": "2026-08-21T09:04:00.000Z",
+        "updatedAt": "2026-08-21T09:05:00.000Z"
+      },
+      {
+        "_id": "booking-fixture-on-trip",
+        "uniqueId": "REDACTED-BOOKING-004",
+        "status": 60,
+        "customerDetail": {
+          "fullName": "Passenger Four",
+          "phone": "5550203"
+        },
+        "pickupAddress": {
+          "address": "REDACTED PICKUP",
+          "city": "Queens"
+        },
+        "destinationAddresses": [
+          {
+            "address": "REDACTED DROPOFF",
+            "city": "Queens"
+          }
+        ],
+        "bookingInvoice": {
+          "estimated": {
+            "total": 44
+          }
+        },
+        "createdAt": "2026-08-21T09:06:00.000Z",
+        "updatedAt": "2026-08-21T09:07:00.000Z"
+      }
+    ]
+  }
+}

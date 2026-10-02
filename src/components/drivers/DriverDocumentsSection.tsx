@@ -52,6 +52,7 @@ export const DriverDocumentsSection: React.FC<DriverDocumentsSectionProps> = ({
   const [uploadExpiryDate, setUploadExpiryDate] = useState('');
   const [uploadFileUrl, setUploadFileUrl] = useState('');
   const [uploadFileName, setUploadFileName] = useState('');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isScanningAI, setIsScanningAI] = useState(false);
   const [aiScanResult, setAiScanResult] = useState<any>(null);
   const [uploading, setUploading] = useState(false);
@@ -202,21 +203,22 @@ export const DriverDocumentsSection: React.FC<DriverDocumentsSectionProps> = ({
   // Submit Upload
   const handleSubmitUpload = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!uploadFileUrl) {
-      showNotification('Please provide or select a document image/file.', 'error');
+    if (!selectedFile) {
+      showNotification('Please choose a document file.', 'error');
       return;
     }
 
     try {
       setUploading(true);
+      const uploadedFile = await api.uploadDriverFile(selectedFile);
       await api.uploadComplianceDocument({
         driverId: driver.id,
         docType: uploadDocType,
         title: uploadTitle || docTypeLabels[uploadDocType],
-        fileUrl: uploadFileUrl,
-        fileName: uploadFileName || `${uploadDocType}_${Date.now()}.pdf`,
-        fileSize: '2.4 MB',
-        fileType: uploadFileUrl.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
+        fileUrl: uploadedFile.fileUrl,
+        fileName: uploadedFile.fileName,
+        fileSize: `${uploadedFile.sizeBytes} bytes`,
+        fileType: uploadedFile.fileType,
         expiryDate: uploadExpiryDate || undefined,
         uploadedBy: 'staff',
         extractedData: aiScanResult,
@@ -231,6 +233,7 @@ export const DriverDocumentsSection: React.FC<DriverDocumentsSectionProps> = ({
       setUploadExpiryDate('');
       setUploadFileUrl('');
       setUploadFileName('');
+      setSelectedFile(null);
       setAiScanResult(null);
       await loadComplianceData();
       if (onStatusChanged) onStatusChanged();
@@ -820,41 +823,16 @@ export const DriverDocumentsSection: React.FC<DriverDocumentsSectionProps> = ({
                 </div>
               </div>
 
-              {/* Sample / Quick File Attachment Selector */}
-              <div className="space-y-2">
-                <label className="block text-slate-300 font-semibold">Attach Document File (or Select Simulated Scan)</label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {sampleDocOptions.map((opt, idx) => (
-                    <div
-                      key={idx}
-                      onClick={() => {
-                        setUploadFileUrl(opt.url);
-                        setUploadFileName(opt.name);
-                      }}
-                      className={`p-2 rounded-xl border cursor-pointer text-left transition-all ${
-                        uploadFileUrl === opt.url
-                          ? 'bg-sky-500/15 border-sky-500 text-white shadow-sm'
-                          : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                      }`}
-                    >
-                      <div className="text-[11px] font-semibold truncate">{opt.label}</div>
-                      <div className="text-[9px] font-mono text-slate-500 truncate mt-0.5">{opt.name}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Direct Image/File URL Input if needed */}
               <div>
-                <label className="block text-slate-400 text-[11px] mb-1">Direct File URL</label>
+                <label className="block text-slate-300 font-semibold">Attach private document</label>
                 <input
-                  type="url"
-                  value={uploadFileUrl}
-                  onChange={(e) => setUploadFileUrl(e.target.value)}
+                  type="file"
+                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                  onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white text-[11px] font-mono focus:border-sky-500 focus:outline-none"
-                  placeholder="https://..."
                   required
                 />
+                <p className="text-xs text-slate-500 mt-2">PDF, JPEG, PNG or WebP. Maximum 4 MB. Accessible only after authentication.</p>
               </div>
 
               {/* Action Buttons */}

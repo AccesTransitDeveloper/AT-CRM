@@ -18,6 +18,7 @@ import {
 } from "./server/proximityCallService.js";
 import { adminPanelClient } from "./server/adminPanelClient.js";
 import { syncEngine } from "./server/syncEngine.js";
+import { registerDriverStorageRoutes } from "./server/driverStorageRoutes.js";
 
 
 export function createApp() {
@@ -26,6 +27,7 @@ export function createApp() {
   // JSON & URL-Encoded Form body parsing for Webhooks (Twilio & CRM)
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
+  registerDriverStorageRoutes(app);
 
   // Vercel functions do not run the long-lived polling process from
   // startServer(). Synchronize on read instead, so production never responds
@@ -944,7 +946,7 @@ export function createApp() {
   app.get("/api/external/info", (req, res) => {
     res.json({
       company: "Accessible Transit LLC (Queens, NYC)",
-      apiKey: db.apiKey,
+      apiKey: "Configure your integration key securely; driver applications require DRIVER_APPLICATION_API_KEY",
       integrationHeader: "x-api-key",
       endpoints: [
         {
@@ -1010,18 +1012,6 @@ export function createApp() {
       success: true,
       message: "Order successfully ingested into Accessible Transit CRM queue",
       order
-    });
-  });
-
-  app.post("/api/external/driver-applications", verifyApiKey, (req, res) => {
-    const driver = db.createDriver({
-      ...req.body,
-      status: "applied"
-    });
-    res.status(201).json({
-      success: true,
-      message: "Driver application registered into CRM onboarding pipeline",
-      driver
     });
   });
 

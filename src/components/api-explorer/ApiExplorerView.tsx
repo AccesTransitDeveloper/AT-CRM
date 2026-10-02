@@ -9,7 +9,7 @@ interface ApiExplorerViewProps {
 
 export const ApiExplorerView: React.FC<ApiExplorerViewProps> = ({ onRefreshAll }) => {
   const [hubMode, setHubMode] = useState<'admin_panel_client' | 'direct_api_sandbox'>('admin_panel_client');
-  const [apiKey, setApiKey] = useState('at_live_sec_9941a87b41e9');
+  const [apiKey, setApiKey] = useState('');
   const [copied, setCopied] = useState(false);
   const [isExecuting, setIsExecuting] = useState(false);
   const [responseLog, setResponseLog] = useState<any>(null);
@@ -147,7 +147,9 @@ export const ApiExplorerView: React.FC<ApiExplorerViewProps> = ({ onRefreshAll }
           <Key className="w-4 h-4 text-purple-400" />
           <div className="text-left">
             <div className="text-[10px] text-slate-400 uppercase font-semibold">Integration API Key</div>
-            <div className="text-xs font-mono text-purple-300 font-bold">{apiKey}</div>
+            <input type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)}
+              placeholder="Enter integration key" aria-label="Integration API key"
+              className="text-xs font-mono text-purple-300 bg-transparent max-w-48" />
           </div>
           <button
             onClick={handleCopyKey}

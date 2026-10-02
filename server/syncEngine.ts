@@ -107,12 +107,12 @@ export class SyncEngine {
 
     for (const extDriver of rawExternalDrivers) {
       // 1. Match by external_id (or license number as fallback)
-      const existing = existingDrivers.find(d => 
+      const existing = existingDrivers.find(d => !d.id.startsWith("app-") && (
         d.external_id === extDriver.id || 
         d.externalId === extDriver.id || 
         d.tlcLicenseNumber === extDriver.tlc_license_number ||
         d.phone === extDriver.phone
-      );
+      ));
 
       if (existing) {
         // CONFLICT RESOLUTION RULE:

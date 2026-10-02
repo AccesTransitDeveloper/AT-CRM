@@ -1,0 +1,68 @@
+{
+  "code": 200,
+  "data": {
+    "bookings": [
+      {
+        "_id": "booking-fixture-requested",
+        "uniqueId": "REDACTED-BOOKING-001",
+        "status": 10,
+        "customerDetail": {
+          "fullName": "Passenger One",
+          "phone": "5550200"
+        },
+        "pickupAddress": {
+          "address": "REDACTED PICKUP",
+          "city": "Queens",
+          "latitude": 40.7505,
+          "longitude": -73.8901
+        },
+        "destinationAddresses": [
+          {
+            "address": "REDACTED DROPOFF",
+            "city": "Queens",
+            "latitude": 40.718,
+            "longitude": -73.799
+          }
+        ],
+        "bookingInvoice": {
+          "estimated": {
+            "total": 42.5
+          }
+        },
+        "createdAt": "2026-08-21T09:00:00.000Z",
+        "updatedAt": "2026-08-21T09:01:00.000Z"
+      },
+      {
+        "_id": "booking-fixture-assigned",
+        "uniqueId": "REDACTED-BOOKING-002",
+        "status": 20,
+        "customerDetail": {
+          "fullName": "Passenger Two",
+          "phone": "5550201"
+        },
+        "driverDetail": {
+          "_id": "driver-fixture-active",
+          "fullName": "Driver Active",
+          "phone": "5550100"
+        },
+        "pickupAddress": {
+          "address": "REDACTED PICKUP",
+          "city": "Queens"
+        },
+        "destinationAddresses": [
+          {
+            "address": "REDACTED DROPOFF",
+            "city": "Queens"
+          }
+        ],
+        "bookingInvoice": {
+          "estimated": {
+            "total": 51
+          }
+        },
+        "createdAt": "2026-08-21T09:02:00.000Z",
+        "updatedAt": "2026-08-21T09:03:00.000Z"
+      }
+    ]
+  }
+}

@@ -1,3 +1,4 @@
+import { requestStorageAccess } from "./storageAccess";
 /**
  * REST API Client for Accessible Transit (AT) CRM
  * Safe JSON parser with fallback to avoid "Unexpected token 'T', The page..." errors on Vercel
@@ -6,7 +7,7 @@
 export async function safeFetchJson<T = any>(
   url: string,
   options?: RequestInit
-): Promise<{ ok: boolean; status: number; data?: T; error?: string }> {
+): Promise<{ ok: boolean; status: number; data?: T; error?: string; code?: string }> {
   try {
     const res = await fetch(url, options);
     const contentType = res.headers.get('content-type') || '';
@@ -17,6 +18,7 @@ export async function safeFetchJson<T = any>(
         return {
           ok: false,
           status: res.status,
+          code: data?.code,
           error: data?.error || `Server error (${res.status})`
         };
       }
@@ -55,7 +57,11 @@ export async function safeFetchJson<T = any>(
 }
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const result = await safeFetchJson<T>(url, options);
+  let result = await safeFetchJson<T>(url, options);
+  if (result.status === 401 && result.code === "DRIVER_STORAGE_AUTH_REQUIRED" && !url.startsWith("/api/external/")) {
+    await requestStorageAccess();
+    result = await safeFetchJson<T>(url, options);
+  }
   if (!result.ok) {
     throw new Error(result.error || `HTTP request failed (${result.status})`);
   }
@@ -63,6 +69,12 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  uploadDriverFile: async (file: File) => {
+    if (file.size > 4 * 1024 * 1024) throw new Error("File exceeds the 4 MB upload limit");
+    return request<{ id: string; fileUrl: string; fileName: string; fileType: string; sizeBytes: number }>("/api/driver-files", {
+      method: "POST", headers: { "Content-Type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name) }, body: file
+    });
+  },
   // Stats
   getStats: () => request<any>('/api/stats'),
 
@@ -195,13 +207,13 @@ export const api = {
   getFleetComplianceMatrix: () => request<any[]>('/api/compliance/matrix'),
   getVerificationQueue: () => request<any[]>('/api/compliance/queue'),
   getExpiringDocuments: () => request<any[]>('/api/compliance/expiring'),
-  getComplianceAuditLogs: (driverId?: string) => request<any[]>(`/api/compliance/audit-logs${driverId ? `?driverId=${driverId}` : ''}`),
+  getComplianceAuditLogs: (driverId?: string) => request<any[]>(`/api/compliance/logs${driverId ? `?driverId=${driverId}` : ''}`),
   getDriverComplianceDocs: (driverId: string) => request<any[]>(`/api/compliance/drivers/${driverId}/documents`),
   getComplianceDocuments: (params?: any) => {
     const qs = params ? '?' + new URLSearchParams(params).toString() : '';
     return request<any[]>(`/api/compliance/documents${qs}`);
   },
-  getDriverConsent: (driverId: string) => request<any>(`/api/compliance/drivers/${driverId}/consent`),
+  getDriverConsent: (driverId: string) => request<any>(`/api/compliance/consent/${driverId}`),
   updateDriverConsent: (payload: any) => request<any>('/api/compliance/consent', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -213,12 +225,12 @@ export const api = {
     body: JSON.stringify(typeof driverId === 'object' ? driverId : { driverId, consentVersion, ipAddress, consentGiven: true })
   }),
   verifyComplianceDoc: (docId: string, payload: any) => request<any>(`/api/compliance/documents/${docId}/verify`, {
-    method: 'POST',
+    method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   }),
   verifyComplianceDocument: (docId: string, payload: any) => request<any>(`/api/compliance/documents/${docId}/verify`, {
-    method: 'POST',
+    method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   }),
