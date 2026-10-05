@@ -33,6 +33,8 @@ async function ensureSchema() {
         ON crm_support_messages(ticket_id, sender_role, client_message_id) WHERE client_message_id IS NOT NULL`,
       sql`CREATE INDEX IF NOT EXISTS crm_support_identity_idx ON crm_support_tickets(user_type, external_user_id)`,
       sql`CREATE INDEX IF NOT EXISTS crm_support_message_order_idx ON crm_support_messages(ticket_id, sequence)`
+      ,sql`ALTER TABLE crm_support_messages ADD COLUMN IF NOT EXISTS attachments jsonb NOT NULL DEFAULT '[]'::jsonb`
+      ,sql`ALTER TABLE crm_support_messages ADD COLUMN IF NOT EXISTS location jsonb`
     ]);
   })().catch(error => { schemaReady = undefined; throw error; });
   await schemaReady;
@@ -41,6 +43,7 @@ function message(row: any): SupportMessage {
   return {
     id: row.id, sequence: Number(row.sequence), senderName: row.sender_name, senderRole: row.sender_role,
     content: row.content, timestamp: new Date(row.created_at).toISOString(), isInternalNote: row.is_internal_note,
+    attachments: row.attachments || [], ...(row.location ? { location: row.location } : {}),
     ...(row.client_message_id ? { clientMessageId: row.client_message_id } : {})
   };
 }
@@ -106,8 +109,9 @@ export const supportStorage = {
       sql`INSERT INTO crm_support_tickets (id,user_type,external_user_id,request_key,payload)
         VALUES (${id},${data.userType},${data.userId},${data.requestId || null},${JSON.stringify(payload)}::jsonb)
         ON CONFLICT DO NOTHING`,
-      sql`INSERT INTO crm_support_messages (id,ticket_id,sender_name,sender_role,content)
-        SELECT ${`msg-${randomUUID()}`},id,${staff ? "AT Support Agent" : data.userName},${role},${data.message}
+      sql`INSERT INTO crm_support_messages (id,ticket_id,sender_name,sender_role,content,attachments,location)
+        SELECT ${`msg-${randomUUID()}`},id,${staff ? "AT Support Agent" : data.userName},${role},${data.message},
+          ${JSON.stringify(data.attachments || [])}::jsonb,${data.location ? JSON.stringify(data.location) : null}::jsonb
         FROM crm_support_tickets WHERE id=${id}`
     ]);
     let actualId = id;
@@ -115,9 +119,10 @@ export const supportStorage = {
       const existing = await sql`SELECT id FROM crm_support_tickets WHERE user_type=${data.userType}
         AND external_user_id=${data.userId} AND request_key=${data.requestId}`;
       actualId = existing[0].id;
-      const first = await sql`SELECT content FROM crm_support_messages WHERE ticket_id=${actualId}
+      const first = await sql`SELECT content,attachments,location FROM crm_support_messages WHERE ticket_id=${actualId}
         ORDER BY sequence LIMIT 1`;
       if (first[0].content !== data.message) supportError(409, "requestId was already used for a different message");
+      if (!sameMedia(first[0], data)) supportError(409, "requestId was already used for different attachments or location");
     }
     return (await this.get(actualId, staff ? undefined : data))!;
   },
@@ -131,13 +136,15 @@ export const supportStorage = {
   async addMessage(id: string, data: {
     content: string; senderName: string; senderRole: SupportMessage["senderRole"];
     isInternalNote: boolean; clientMessageId?: string;
+    attachments?: NewSupportChat["attachments"]; location?: NewSupportChat["location"];
   }, identity?: SupportIdentity): Promise<SupportChat> {
     if (!await this.get(id, identity)) supportError(404, "Chat not found");
     const sql = client(); const messageId = `msg-${randomUUID()}`;
     const isClient = data.senderRole !== "support_agent";
     await sql.transaction([
-      sql`INSERT INTO crm_support_messages (id,ticket_id,sender_name,sender_role,content,is_internal_note,client_message_id)
-        VALUES (${messageId},${id},${data.senderName},${data.senderRole},${data.content},${data.isInternalNote},${data.clientMessageId || null})
+      sql`INSERT INTO crm_support_messages (id,ticket_id,sender_name,sender_role,content,is_internal_note,client_message_id,attachments,location)
+        VALUES (${messageId},${id},${data.senderName},${data.senderRole},${data.content},${data.isInternalNote},${data.clientMessageId || null},
+          ${JSON.stringify(data.attachments || [])}::jsonb,${data.location ? JSON.stringify(data.location) : null}::jsonb)
         ON CONFLICT DO NOTHING`,
       sql`UPDATE crm_support_tickets SET updated_at=clock_timestamp(),
         payload=jsonb_set(payload,'{status}',to_jsonb(CASE
@@ -147,10 +154,11 @@ export const supportStorage = {
           AND EXISTS(SELECT 1 FROM crm_support_messages WHERE id=${messageId})`
     ]);
     if (data.clientMessageId) {
-      const prior = await sql`SELECT content,is_internal_note FROM crm_support_messages WHERE ticket_id=${id}
+      const prior = await sql`SELECT content,is_internal_note,attachments,location FROM crm_support_messages WHERE ticket_id=${id}
         AND sender_role=${data.senderRole} AND client_message_id=${data.clientMessageId}`;
       if (prior[0].content !== data.content || prior[0].is_internal_note !== data.isInternalNote)
         supportError(409, "clientMessageId was already used for a different message");
+      if (!sameMedia(prior[0], data)) supportError(409, "clientMessageId was already used for different attachments or location");
     }
     return (await this.get(id, identity))!;
   },
@@ -165,3 +173,8 @@ export const supportStorage = {
       WHERE id=${id}`;
   }
 };
+function sameMedia(row: any, data: Pick<NewSupportChat, "attachments" | "location">) {
+  const ids = (value: any[]) => value.map(v => v.id).sort().join(",");
+  const loc = (v: any) => v ? [v.latitude, v.longitude, v.accuracyMeters, v.capturedAt].join("|") : "";
+  return ids(row.attachments || []) === ids(data.attachments || []) && loc(row.location) === loc(data.location);
+}

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Accessible Transit Support API
-  version: 1.0.0
+  version: 1.1.0
 servers:
   - url: https://www.at-crm.net
 security:
@@ -30,6 +30,8 @@ paths:
                 userContact: {type: string, maxLength: 200}
                 relatedOrderId: {type: string, maxLength: 100}
                 requestId: {type: string, minLength: 1, maxLength: 100}
+                attachmentIds: {$ref: '#/components/schemas/AttachmentIds'}
+                location: {$ref: '#/components/schemas/Location'}
       responses:
         '201': {description: 'Persisted chat; requestId makes retries idempotent'}
         '409': {description: 'requestId reused with different content'}
@@ -64,6 +66,8 @@ paths:
               properties:
                 content: {type: string, minLength: 1, maxLength: 4000}
                 clientMessageId: {type: string, minLength: 1, maxLength: 100}
+                attachmentIds: {$ref: '#/components/schemas/AttachmentIds'}
+                location: {$ref: '#/components/schemas/Location'}
       responses:
         '201': {description: 'Persisted chat including public messages'}
         '409': {description: 'clientMessageId reused with different content'}
@@ -85,7 +89,60 @@ paths:
                 throughSequence: {type: integer, minimum: 0}
       responses:
         '200': {description: '{success:true}'}
+  /api/external/support/{userType}/{userId}/files:
+    parameters:
+      - $ref: '#/components/parameters/UserType'
+      - $ref: '#/components/parameters/UserId'
+    post:
+      summary: Upload a private attachment; retry with the same upload UUID
+      parameters:
+        - {in: header, name: x-file-name, required: true, schema: {type: string}, description: URL-encoded original filename}
+        - {in: header, name: x-upload-id, required: true, schema: {type: string, format: uuid}, description: Stable UUID v4}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary, maxLength: 4194304}
+      responses:
+        '201': {description: 'Private file metadata; unchanged retries return the same ID', content: {application/json: {schema: {$ref: '#/components/schemas/Attachment'}}}}
+        '400': {description: Unsupported file signature/name/type}
+        '409': {description: Upload UUID reused for different bytes or name}
+        '413': {description: File exceeds 4 MiB}
+  /api/external/support/{userType}/{userId}/files/{fileId}:
+    parameters:
+      - $ref: '#/components/parameters/UserType'
+      - $ref: '#/components/parameters/UserId'
+      - {in: path, name: fileId, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Download an owned private file; never returns a public Blob URL
+      parameters:
+        - {in: query, name: download, schema: {type: integer, enum: [1]}}
+      responses:
+        '200': {description: Private file bytes with no-store; images inline unless download requested}
+        '404': {description: File not found or owned by another identity}
 components:
+  schemas:
+    AttachmentIds:
+      type: array
+      maxItems: 3
+      uniqueItems: true
+      items: {type: string, format: uuid}
+    Attachment:
+      type: object
+      required: [id, fileName, fileType, sizeBytes]
+      properties:
+        id: {type: string, format: uuid}
+        fileName: {type: string}
+        fileType: {type: string}
+        sizeBytes: {type: integer, minimum: 1, maximum: 4194304}
+    Location:
+      type: object
+      required: [latitude, longitude, accuracyMeters, capturedAt]
+      properties:
+        latitude: {type: number, minimum: -90, maximum: 90}
+        longitude: {type: number, minimum: -180, maximum: 180}
+        accuracyMeters: {type: number, minimum: 0, maximum: 100000}
+        capturedAt: {type: string, format: date-time}
   securitySchemes:
     ServerApiKey:
       type: apiKey

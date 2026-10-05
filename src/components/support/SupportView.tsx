@@ -9,6 +9,7 @@ import {
 import type { UserRole } from '../../types';
 import { useI18n } from '../../lib/i18n';
 import { supportApi } from '../../lib/supportApi';
+import { SupportMessageMedia } from './SupportMessageMedia';
 import type {
   NewSupportChat, SupportCategory, SupportChat, SupportMessage, SupportPriority,
   SupportStatus, SupportUserType
@@ -643,7 +644,10 @@ export const SupportView = ({ currentRole }: SupportViewProps) => {
                       <div className={`rounded-2xl px-4 py-3 text-[13px] leading-relaxed shadow-sm ${message.isInternalNote
                         ? 'rounded-tr-sm border border-amber-200/20 bg-[#3a3428] text-amber-50'
                         : isOwnSide ? 'rounded-tr-sm bg-[#bdd7df] text-[#1b2b32]' : 'rounded-tl-sm border border-slate-600/70 bg-[#263641] text-slate-100'}`}>
-                        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
+                        <SupportMessageMedia attachments={message.attachments} location={message.location} locale={ru ? 'ru-RU' : 'en-US'}
+                          labels={{ location: text('Shared location', 'Геопозиция'), accuracy: text('accuracy', 'точность'), openMap: text('Open in map', 'Открыть на карте'), download: text('Download', 'Скачать') }} />
+                        {!((message.attachments?.length || message.location) && ['Shared attachment', 'Shared location'].includes(message.content)) &&
+                          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>}
                       </div>
                       {isOwnSide && <span className="mt-1 mr-1 inline-flex items-center gap-1 text-[9px] text-slate-500"><CheckCheck size={12} />{text('Sent', 'Отправлено')}</span>}
                     </div>
