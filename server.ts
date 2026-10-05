@@ -19,6 +19,7 @@ import {
 import { adminPanelClient } from "./server/adminPanelClient.js";
 import { syncEngine } from "./server/syncEngine.js";
 import { registerDriverStorageRoutes } from "./server/driverStorageRoutes.js";
+import { registerSupportRoutes } from "./server/supportRoutes.js";
 
 
 export function createApp() {
@@ -28,6 +29,7 @@ export function createApp() {
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
   registerDriverStorageRoutes(app);
+  registerSupportRoutes(app);
 
   // Vercel functions do not run the long-lived polling process from
   // startServer(). Synchronize on read instead, so production never responds
@@ -399,43 +401,6 @@ export function createApp() {
   app.put("/api/brokers/:id", (req, res) => {
     const updated = db.updateBroker(req.params.id, req.body);
     if (!updated) return res.status(404).json({ error: "Broker not found" });
-    res.json(updated);
-  });
-
-  // TICKETS API
-  app.get("/api/tickets", (req, res) => {
-    const { status, priority, search } = req.query as Record<string, string>;
-    const tickets = db.getTickets({ status, priority, search });
-    res.json(tickets);
-  });
-
-  app.get("/api/tickets/:id", (req, res) => {
-    const ticket = db.getTicketById(req.params.id);
-    if (!ticket) return res.status(404).json({ error: "Ticket not found" });
-    res.json(ticket);
-  });
-
-  app.post("/api/tickets", (req, res) => {
-    const newTicket = db.createTicket(req.body);
-    res.status(201).json(newTicket);
-  });
-
-  app.put("/api/tickets/:id", (req, res) => {
-    const updated = db.updateTicket(req.params.id, req.body);
-    if (!updated) return res.status(404).json({ error: "Ticket not found" });
-    res.json(updated);
-  });
-
-  app.post("/api/tickets/:id/messages", (req, res) => {
-    const { senderName, senderRole, content, isInternalNote } = req.body;
-    if (!content) return res.status(400).json({ error: "Message content is required" });
-    const updated = db.addTicketMessage(req.params.id, {
-      senderName: senderName || "Agent",
-      senderRole: senderRole || "support_agent",
-      content,
-      isInternalNote
-    });
-    if (!updated) return res.status(404).json({ error: "Ticket not found" });
     res.json(updated);
   });
 

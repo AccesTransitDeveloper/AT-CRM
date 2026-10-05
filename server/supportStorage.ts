@@ -1,0 +1,167 @@
+import { neon } from "@neondatabase/serverless";
+import { randomUUID } from "node:crypto";
+import { classifySupportMessage } from "./supportClassification.js";
+import type { NewSupportChat, SupportChat, SupportMessage, SupportUserType } from "../src/lib/supportTypes.js";
+
+export interface SupportIdentity { userType: SupportUserType; userId: string }
+export function supportError(status: number, message: string): never {
+  throw Object.assign(new Error(message), { status });
+}
+function client() {
+  if (!process.env.EXTERNAL_DATABASE_URL) supportError(503, "Support database is not configured");
+  return neon(process.env.EXTERNAL_DATABASE_URL!);
+}
+let schemaReady: Promise<void> | undefined;
+async function ensureSchema() {
+  if (!schemaReady) schemaReady = (async () => {
+    const sql = client();
+    await sql.transaction([
+      sql`CREATE TABLE IF NOT EXISTS crm_support_tickets (
+        id text PRIMARY KEY, user_type text NOT NULL CHECK (user_type IN ('driver','passenger')),
+        external_user_id text NOT NULL, request_key text, payload jsonb NOT NULL,
+        support_read_sequence bigint NOT NULL DEFAULT 0, client_read_sequence bigint NOT NULL DEFAULT 0,
+        created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now())`,
+      sql`CREATE TABLE IF NOT EXISTS crm_support_messages (
+        id text PRIMARY KEY, ticket_id text NOT NULL REFERENCES crm_support_tickets(id) ON DELETE CASCADE,
+        sequence bigserial UNIQUE, sender_name text NOT NULL,
+        sender_role text NOT NULL CHECK (sender_role IN ('driver','user','support_agent')),
+        content text NOT NULL, is_internal_note boolean NOT NULL DEFAULT false,
+        client_message_id text, created_at timestamptz NOT NULL DEFAULT clock_timestamp())`,
+      sql`CREATE UNIQUE INDEX IF NOT EXISTS crm_support_request_unique
+        ON crm_support_tickets(user_type, external_user_id, request_key) WHERE request_key IS NOT NULL`,
+      sql`CREATE UNIQUE INDEX IF NOT EXISTS crm_support_message_unique
+        ON crm_support_messages(ticket_id, sender_role, client_message_id) WHERE client_message_id IS NOT NULL`,
+      sql`CREATE INDEX IF NOT EXISTS crm_support_identity_idx ON crm_support_tickets(user_type, external_user_id)`,
+      sql`CREATE INDEX IF NOT EXISTS crm_support_message_order_idx ON crm_support_messages(ticket_id, sequence)`
+    ]);
+  })().catch(error => { schemaReady = undefined; throw error; });
+  await schemaReady;
+}
+function message(row: any): SupportMessage {
+  return {
+    id: row.id, sequence: Number(row.sequence), senderName: row.sender_name, senderRole: row.sender_role,
+    content: row.content, timestamp: new Date(row.created_at).toISOString(), isInternalNote: row.is_internal_note,
+    ...(row.client_message_id ? { clientMessageId: row.client_message_id } : {})
+  };
+}
+function chat(row: any, external: boolean): SupportChat {
+  return {
+    ...row.payload, id: row.id, userType: row.user_type, userId: row.external_user_id,
+    createdAt: new Date(row.created_at).toISOString(), updatedAt: new Date(row.updated_at).toISOString(),
+    assignedTo: external ? "" : row.payload.assignedTo,
+    unreadBySupport: external ? 0 : Number(row.support_unread || 0),
+    unreadByClient: Number(row.client_unread || 0), lastMessage: row.last_message || "",
+    messages: [], hasMoreMessages: false
+  };
+}
+export const supportStorage = {
+  async list(identity?: SupportIdentity): Promise<SupportChat[]> {
+    await ensureSchema(); const sql = client(); const external = Boolean(identity);
+    const rows = await sql`SELECT t.*,
+      (SELECT count(*) FROM crm_support_messages m WHERE m.ticket_id=t.id AND m.sender_role IN ('user','driver')
+        AND m.sequence>t.support_read_sequence) AS support_unread,
+      (SELECT count(*) FROM crm_support_messages m WHERE m.ticket_id=t.id AND m.sender_role='support_agent'
+        AND NOT m.is_internal_note AND m.sequence>t.client_read_sequence) AS client_unread,
+      (SELECT m.content FROM crm_support_messages m WHERE m.ticket_id=t.id
+        AND (${external}=false OR NOT m.is_internal_note) ORDER BY m.sequence DESC LIMIT 1) AS last_message
+      FROM crm_support_tickets t
+      WHERE (${identity?.userType || null}::text IS NULL OR
+        (t.user_type=${identity?.userType || null} AND t.external_user_id=${identity?.userId || null}))
+      ORDER BY t.updated_at DESC, t.id`;
+    return rows.map(row => chat(row, external));
+  },
+  async get(id: string, identity?: SupportIdentity, before?: number): Promise<SupportChat | undefined> {
+    await ensureSchema(); const sql = client(); const external = Boolean(identity);
+    const rows = await sql`SELECT t.*,
+      (SELECT count(*) FROM crm_support_messages m WHERE m.ticket_id=t.id AND m.sender_role IN ('user','driver')
+        AND m.sequence>t.support_read_sequence) AS support_unread,
+      (SELECT count(*) FROM crm_support_messages m WHERE m.ticket_id=t.id AND m.sender_role='support_agent'
+        AND NOT m.is_internal_note AND m.sequence>t.client_read_sequence) AS client_unread,
+      (SELECT m.content FROM crm_support_messages m WHERE m.ticket_id=t.id
+        AND (${external}=false OR NOT m.is_internal_note) ORDER BY m.sequence DESC LIMIT 1) AS last_message
+      FROM crm_support_tickets t WHERE t.id=${id} AND
+      (${identity?.userType || null}::text IS NULL OR
+        (t.user_type=${identity?.userType || null} AND t.external_user_id=${identity?.userId || null}))`;
+    if (!rows[0]) return undefined;
+    const messages = await sql`SELECT * FROM crm_support_messages WHERE ticket_id=${id}
+      AND (${external}=false OR NOT is_internal_note)
+      AND (${before || null}::bigint IS NULL OR sequence<${before || null})
+      ORDER BY sequence DESC LIMIT 101`;
+    const result = chat(rows[0], external);
+    result.hasMoreMessages = messages.length > 100;
+    result.messages = messages.slice(0, 100).reverse().map(message);
+    return result;
+  },
+  async create(data: NewSupportChat, staff: boolean): Promise<SupportChat> {
+    await ensureSchema(); const sql = client();
+    const id = `chat-${randomUUID()}`;
+    const initial = classifySupportMessage(data.message);
+    const payload = {
+      ...initial, ticketNumber: `SUP-${randomUUID().slice(0, 8).toUpperCase()}`,
+      userName: data.userName, userContact: data.userContact || "", relatedOrderId: data.relatedOrderId,
+      classificationMethod: "first_message_rules", status: "open", assignedTo: "Support Desk"
+    };
+    const role = staff ? "support_agent" : data.userType === "driver" ? "driver" : "user";
+    await sql.transaction([
+      sql`INSERT INTO crm_support_tickets (id,user_type,external_user_id,request_key,payload)
+        VALUES (${id},${data.userType},${data.userId},${data.requestId || null},${JSON.stringify(payload)}::jsonb)
+        ON CONFLICT DO NOTHING`,
+      sql`INSERT INTO crm_support_messages (id,ticket_id,sender_name,sender_role,content)
+        SELECT ${`msg-${randomUUID()}`},id,${staff ? "AT Support Agent" : data.userName},${role},${data.message}
+        FROM crm_support_tickets WHERE id=${id}`
+    ]);
+    let actualId = id;
+    if (data.requestId) {
+      const existing = await sql`SELECT id FROM crm_support_tickets WHERE user_type=${data.userType}
+        AND external_user_id=${data.userId} AND request_key=${data.requestId}`;
+      actualId = existing[0].id;
+      const first = await sql`SELECT content FROM crm_support_messages WHERE ticket_id=${actualId}
+        ORDER BY sequence LIMIT 1`;
+      if (first[0].content !== data.message) supportError(409, "requestId was already used for a different message");
+    }
+    return (await this.get(actualId, staff ? undefined : data))!;
+  },
+  async update(id: string, updates: object): Promise<SupportChat> {
+    await ensureSchema(); const sql = client();
+    const rows = await sql`UPDATE crm_support_tickets SET payload=payload || ${JSON.stringify(updates)}::jsonb,
+      updated_at=clock_timestamp() WHERE id=${id} RETURNING id`;
+    if (!rows.length) supportError(404, "Chat not found");
+    return (await this.get(id))!;
+  },
+  async addMessage(id: string, data: {
+    content: string; senderName: string; senderRole: SupportMessage["senderRole"];
+    isInternalNote: boolean; clientMessageId?: string;
+  }, identity?: SupportIdentity): Promise<SupportChat> {
+    if (!await this.get(id, identity)) supportError(404, "Chat not found");
+    const sql = client(); const messageId = `msg-${randomUUID()}`;
+    const isClient = data.senderRole !== "support_agent";
+    await sql.transaction([
+      sql`INSERT INTO crm_support_messages (id,ticket_id,sender_name,sender_role,content,is_internal_note,client_message_id)
+        VALUES (${messageId},${id},${data.senderName},${data.senderRole},${data.content},${data.isInternalNote},${data.clientMessageId || null})
+        ON CONFLICT DO NOTHING`,
+      sql`UPDATE crm_support_tickets SET updated_at=clock_timestamp(),
+        payload=jsonb_set(payload,'{status}',to_jsonb(CASE
+          WHEN ${isClient} AND payload->>'status' IN ('resolved','closed') THEN 'open'
+          WHEN NOT ${isClient} AND NOT ${data.isInternalNote} AND payload->>'status'='open' THEN 'in_progress'
+          ELSE payload->>'status' END)) WHERE id=${id}
+          AND EXISTS(SELECT 1 FROM crm_support_messages WHERE id=${messageId})`
+    ]);
+    if (data.clientMessageId) {
+      const prior = await sql`SELECT content,is_internal_note FROM crm_support_messages WHERE ticket_id=${id}
+        AND sender_role=${data.senderRole} AND client_message_id=${data.clientMessageId}`;
+      if (prior[0].content !== data.content || prior[0].is_internal_note !== data.isInternalNote)
+        supportError(409, "clientMessageId was already used for a different message");
+    }
+    return (await this.get(id, identity))!;
+  },
+  async markRead(id: string, throughSequence: number, identity?: SupportIdentity) {
+    if (!await this.get(id, identity)) supportError(404, "Chat not found");
+    const sql = client();
+    if (identity) await sql`UPDATE crm_support_tickets SET client_read_sequence=greatest(client_read_sequence,
+      least(${throughSequence}::bigint,(SELECT coalesce(max(sequence),0) FROM crm_support_messages WHERE ticket_id=${id})))
+      WHERE id=${id}`;
+    else await sql`UPDATE crm_support_tickets SET support_read_sequence=greatest(support_read_sequence,
+      least(${throughSequence}::bigint,(SELECT coalesce(max(sequence),0) FROM crm_support_messages WHERE ticket_id=${id})))
+      WHERE id=${id}`;
+  }
+};

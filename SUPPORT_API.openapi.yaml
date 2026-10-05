@@ -1,0 +1,110 @@
+openapi: 3.0.3
+info:
+  title: Accessible Transit Support API
+  version: 1.0.0
+servers:
+  - url: https://www.at-crm.net
+security:
+  - ServerApiKey: []
+paths:
+  /api/external/support/{userType}/{userId}/chats:
+    parameters:
+      - $ref: '#/components/parameters/UserType'
+      - $ref: '#/components/parameters/UserId'
+    get:
+      summary: List this authenticated application user's conversations
+      responses:
+        '200': {description: 'Array of this user’s chats, without internal notes'}
+    post:
+      summary: Create a conversation and its first message atomically
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message, userName]
+              properties:
+                message: {type: string, minLength: 1, maxLength: 4000}
+                userName: {type: string, minLength: 1, maxLength: 150}
+                userContact: {type: string, maxLength: 200}
+                relatedOrderId: {type: string, maxLength: 100}
+                requestId: {type: string, minLength: 1, maxLength: 100}
+      responses:
+        '201': {description: 'Persisted chat; requestId makes retries idempotent'}
+        '409': {description: 'requestId reused with different content'}
+  /api/external/support/{userType}/{userId}/chats/{chatId}:
+    parameters:
+      - $ref: '#/components/parameters/UserType'
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/ChatId'
+    get:
+      summary: Read the latest 100 public messages; before pages to older messages
+      parameters:
+        - in: query
+          name: before
+          schema: {type: integer, minimum: 1}
+      responses:
+        '200': {description: 'Chat with messages, hasMoreMessages and unread counts'}
+        '404': {description: 'Not found or not owned by this identity'}
+  /api/external/support/{userType}/{userId}/chats/{chatId}/messages:
+    parameters:
+      - $ref: '#/components/parameters/UserType'
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/ChatId'
+    post:
+      summary: Send a user message; sender identity is derived from the route
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: {type: string, minLength: 1, maxLength: 4000}
+                clientMessageId: {type: string, minLength: 1, maxLength: 100}
+      responses:
+        '201': {description: 'Persisted chat including public messages'}
+        '409': {description: 'clientMessageId reused with different content'}
+  /api/external/support/{userType}/{userId}/chats/{chatId}/read:
+    parameters:
+      - $ref: '#/components/parameters/UserType'
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/ChatId'
+    post:
+      summary: Mark support replies read for this user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [throughSequence]
+              properties:
+                throughSequence: {type: integer, minimum: 0}
+      responses:
+        '200': {description: '{success:true}'}
+components:
+  securitySchemes:
+    ServerApiKey:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: Same DRIVER_APPLICATION_API_KEY as the CRM; backend-to-backend only.
+  parameters:
+    UserType:
+      in: path
+      name: userType
+      required: true
+      schema: {type: string, enum: [driver, passenger]}
+    UserId:
+      in: path
+      name: userId
+      required: true
+      schema: {type: string, maxLength: 100}
+    ChatId:
+      in: path
+      name: chatId
+      required: true
+      schema: {type: string}

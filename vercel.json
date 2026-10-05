@@ -4,6 +4,10 @@
     {
       "source": "/api/(.*)",
       "destination": "/api/index"
+    },
+    {
+      "source": "/support",
+      "destination": "/index.html"
     }
   ]
 }

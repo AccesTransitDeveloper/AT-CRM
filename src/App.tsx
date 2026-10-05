@@ -22,7 +22,7 @@ import { EmployeeLocationConsentModal } from './components/employees/EmployeeLoc
 import { ReferralLandingPage } from './components/referrals/ReferralLandingPage';
 import { AiAssistantPanel } from './components/AiAssistantPanel';
 import { useEmployeeLocationTracker } from './hooks/useEmployeeLocationTracker';
-import { initialBrokers, initialTickets, sampleSettlements } from '../server/db';
+import { initialBrokers, sampleSettlements } from '../server/db';
 import { Shield, Sparkles, CheckCircle2, AlertCircle, Camera } from 'lucide-react';
 import { useTranslation } from './lib/i18n';
 
@@ -30,14 +30,21 @@ export default function App() {
   const { t } = useTranslation();
   // Current user role in CRM
   const [currentRole, setCurrentRole] = useState<UserRole>('admin');
-  const [activeTab, setActiveTab] = useState<ActiveTab>('drivers');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
+    window.location.pathname === '/support' ? 'support' : 'drivers'
+  );
+  useEffect(() => {
+    const onPopState = () => setActiveTab(window.location.pathname === '/support' ? 'support' : 'drivers');
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // Application Data States
   const [stats, setStats] = useState<SystemStats | null>(null);
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [brokers, setBrokers] = useState<Broker[]>(initialBrokers);
-  const [tickets, setTickets] = useState<Ticket[]>(initialTickets);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
   const [settlements, setSettlements] = useState<CommissionSettlement[]>(sampleSettlements);
   const [pendingInvitationsCount, setPendingInvitationsCount] = useState(2);
   
@@ -337,62 +344,6 @@ export default function App() {
     }
   };
 
-  // TICKETS ACTIONS
-  const handleCreateTicket = async (ticketData: Partial<Ticket>) => {
-    try {
-      const created = await api.createTicket(ticketData);
-      setTickets(prev => [created, ...prev]);
-      showToast(`Support ticket ${created.ticketNumber} opened!`, 'success');
-      loadData();
-    } catch {
-      const newT: Ticket = {
-        id: `tkt-${Date.now()}`,
-        ticketNumber: `TCK-2026-${tickets.length + 109}`,
-        subject: ticketData.subject || 'Support Issue',
-        userType: ticketData.userType || 'passenger',
-        userName: ticketData.userName || 'Customer',
-        userContact: ticketData.userContact || '',
-        priority: ticketData.priority || 'medium',
-        status: 'open',
-        assignedTo: ticketData.assignedTo || 'Support Desk',
-        category: ticketData.category || 'other',
-        messages: [
-          {
-            id: `msg-${Date.now()}`,
-            senderName: ticketData.userName || 'Customer',
-            senderRole: ticketData.userType === 'driver' ? 'driver' : 'user',
-            content: ticketData.subject || 'Issue created',
-            timestamp: new Date().toISOString()
-          }
-        ],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
-      setTickets(prev => [newT, ...prev]);
-    }
-  };
-
-  const handleUpdateTicket = async (id: string, updates: Partial<Ticket>) => {
-    try {
-      const updated = await api.updateTicket(id, updates);
-      setTickets(prev => prev.map(t => t.id === id ? updated : t));
-      loadData();
-    } catch {
-      setTickets(prev => prev.map(t => t.id === id ? { ...t, ...updates } : t));
-    }
-  };
-
-  const handleAddTicketMessage = async (ticketId: string, message: any) => {
-    try {
-      const updated = await api.addTicketMessage(ticketId, message);
-      setTickets(prev => prev.map(t => t.id === ticketId ? updated : t));
-      loadData();
-    } catch {
-      const newM = { id: `msg-${Date.now()}`, ...message, timestamp: new Date().toISOString() };
-      setTickets(prev => prev.map(t => t.id === ticketId ? { ...t, messages: [...t.messages, newM] } : t));
-    }
-  };
-
   // FINANCE ACTIONS
   const handleUpdateSettlementStatus = async (id: string, status: CommissionSettlement['status']) => {
     try {
@@ -458,7 +409,13 @@ export default function App() {
       {/* Module Navigation Tabs */}
       <Navigation
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={(tab) => {
+          setActiveTab(tab);
+          if (tab === 'support' && window.location.pathname !== '/support')
+            window.history.pushState({}, '', '/support');
+          else if (tab !== 'support' && window.location.pathname === '/support')
+            window.history.pushState({}, '', '/');
+        }}
         currentRole={currentRole}
         counts={{
           pendingDrivers: pendingDriversCount,
@@ -547,11 +504,7 @@ export default function App() {
 
         {activeTab === 'support' && (
           <SupportView
-            tickets={tickets}
             currentRole={currentRole}
-            onCreateTicket={handleCreateTicket}
-            onUpdateTicket={handleUpdateTicket}
-            onAddMessage={handleAddTicketMessage}
           />
         )}
 
