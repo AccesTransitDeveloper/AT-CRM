@@ -1,64 +1,70 @@
-import { Download, FileText, MapPin, ExternalLink } from 'lucide-react';
+import { FileDown, MapPin } from 'lucide-react';
+import { supportApi } from '../../lib/supportApi';
 import type { SupportAttachment, SupportLocation } from '../../lib/supportTypes';
 
-const fileUrl = (id: string, download = false) =>
-  `/api/support/files/${encodeURIComponent(id)}${download ? '?download=1' : ''}`;
-
-const formatSize = (bytes: number) =>
-  bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
-
-interface MediaProps {
-  attachments?: SupportAttachment[];
+interface SupportMessageMediaProps {
+  chatId: string;
+  attachments: SupportAttachment[];
   location?: SupportLocation;
-  locale: string;
-  labels: { location: string; accuracy: string; openMap: string; download: string };
+  isInternalNote: boolean;
+  text: (english: string, russian: string) => string;
 }
 
-export const SupportMessageMedia = ({ attachments = [], location, locale, labels }: MediaProps) => {
-  const images = attachments.filter((a) => a.fileType.startsWith('image/'));
-  const files = attachments.filter((a) => !a.fileType.startsWith('image/'));
-  if (!images.length && !files.length && !location) return null;
-  const map = location
-    ? `https://www.openstreetmap.org/?mlat=${location.latitude}&mlon=${location.longitude}#map=17/${location.latitude}/${location.longitude}`
-    : '';
+const previewTypes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif']);
+
+function formatSize(size: number): string {
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+export const SupportMessageMedia = ({
+  chatId, attachments, location, isInternalNote, text
+}: SupportMessageMediaProps) => {
+  const tone = isInternalNote
+    ? 'border-amber-200/20 bg-[#302d26] text-amber-50'
+    : 'border-slate-600/70 bg-[#202f39] text-slate-100';
   return (
-    <div className="mb-2 space-y-2">
-      {images.length > 0 && (
-        <div className={`grid gap-1.5 ${images.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          {images.map((a) => (
-            <a key={a.id} href={fileUrl(a.id)} target="_blank" rel="noopener noreferrer" aria-label={a.fileName}
-              className="block overflow-hidden rounded-xl border border-white/10 bg-black/10">
-              <img src={fileUrl(a.id)} alt={a.fileName} loading="lazy" className="max-h-64 w-full object-cover" />
+    <>
+      {attachments.length > 0 && <div className="mt-2 grid min-w-0 gap-2">
+        {attachments.map((attachment) => {
+          const url = supportApi.attachmentUrl(chatId, attachment.id);
+          const canPreview = previewTypes.has(attachment.mimeType.toLowerCase());
+          return <div key={attachment.id} className={`min-w-0 overflow-hidden rounded-xl border ${tone}`}>
+            {canPreview && <a href={url} target="_blank" rel="noopener noreferrer"
+              aria-label={`${text('Open image', 'Открыть изображение')}: ${attachment.fileName}`}
+              className="block bg-black/15">
+              <img src={url} alt={attachment.fileName} loading="lazy"
+                className="max-h-64 w-full object-contain sm:max-w-sm" />
+            </a>}
+            <a href={supportApi.attachmentUrl(chatId, attachment.id, true)}
+              className="flex min-w-0 items-center gap-2.5 px-3 py-2.5 text-inherit transition hover:bg-white/[0.04]"
+              aria-label={`${text('Download attachment', 'Скачать вложение')}: ${attachment.fileName}`}>
+              <FileDown size={16} className="shrink-0 opacity-70" />
+              <span className="min-w-0 flex-1">
+                <span className="block break-all text-xs font-medium leading-snug">{attachment.fileName}</span>
+                <span className="mt-0.5 block text-[10px] opacity-60">{formatSize(attachment.size)}</span>
+              </span>
             </a>
-          ))}
+          </div>;
+        })}
+      </div>}
+      {location && <div className={`mt-2 rounded-xl border px-3 py-3 ${tone}`}>
+        <div className="flex items-start gap-2.5">
+          <MapPin size={16} className="mt-0.5 shrink-0 opacity-75" />
+          <div className="min-w-0">
+            <p className="break-words text-xs font-semibold">{location.label || text('Shared location', 'Отправленная геопозиция')}</p>
+            <p className="mt-1 font-mono text-[10px] opacity-70">
+              {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)}
+            </p>
+            <a href={`https://www.google.com/maps?q=${encodeURIComponent(`${location.latitude},${location.longitude}`)}`}
+              target="_blank" rel="noopener noreferrer"
+              className="mt-2 inline-flex min-h-8 items-center text-xs font-semibold underline underline-offset-2">
+              {text('Open map', 'Открыть карту')}
+            </a>
+          </div>
         </div>
-      )}
-      {files.map((a) => (
-        <a key={a.id} href={fileUrl(a.id, true)} download={a.fileName} aria-label={`${labels.download}: ${a.fileName}`}
-          className="flex items-center gap-3 rounded-xl border border-current/15 bg-black/10 px-3 py-2 transition hover:bg-black/20">
-          <FileText size={18} className="shrink-0" />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-xs font-semibold">{a.fileName}</span>
-            <span className="block text-[10px] opacity-70">{formatSize(a.sizeBytes)}</span>
-          </span>
-          <Download size={15} className="shrink-0 opacity-80" />
-        </a>
-      ))}
-      {location && (
-        <a href={map} target="_blank" rel="noopener noreferrer"
-          className="flex items-center gap-3 rounded-xl border border-current/15 bg-black/10 px-3 py-2 transition hover:bg-black/20">
-          <MapPin size={18} className="shrink-0" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold">{labels.location}</span>
-            <span className="block text-[10px] opacity-70">
-              {location.latitude.toFixed(5)}, {location.longitude.toFixed(5)} · {labels.accuracy} ±{Math.round(location.accuracyMeters)} m ·{' '}
-              {new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(new Date(location.capturedAt))}
-            </span>
-          </span>
-          <span className="sr-only">{labels.openMap}</span>
-          <ExternalLink size={15} className="shrink-0 opacity-80" />
-        </a>
-      )}
-    </div>
+      </div>}
+    </>
   );
 };

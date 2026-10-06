@@ -2,7 +2,7 @@
 
 This is a backend-to-backend API for the driver and passenger applications.
 The CRM remains on Vercel; chats and messages persist in its existing external Neon database.
-The new endpoints require publishing this update before using the production URL.
+The API supports text messages, private file attachments and static location messages.
 
 ## Identity and authentication
 
@@ -48,7 +48,8 @@ Reusing it with different content returns **409**. Do not change the key on an a
 status, category and unread support-reply count. Message history is loaded using step 3.
 
 3. **GET prefix/{chatId}** — latest 100 public messages in chronological order.
-Each message has `id`, `sequence`, `senderRole`, `senderName`, `content`, `timestamp`.
+Each message has `id`, `sequence`, `senderRole`, `senderName`, `content`, `timestamp`,
+`attachments` (an array, empty for text-only messages), and optional `location`.
 If `hasMoreMessages` is true, request
 `prefix/{chatId}?before={oldestLoadedSequence}` for older messages. Merge by message ID.
 
@@ -104,3 +105,85 @@ When staff creates a chat in the CRM, the opening message is authored by support
 not impersonated as a client. Application-created first messages are authored by
 the driver/passenger, as derived from their authenticated backend route.
 Old `/api/tickets` routes now use the same durable authenticated storage.
+
+## Photos, documents and other files
+
+Files persist in the CRM's existing **private Vercel Blob** store. Only metadata persists in
+Neon; raw bytes and Blob credentials are never included in chat responses.
+
+Create or select a chat first. Upload each file separately:
+
+**POST prefix/{chatId}/attachments**
+
+- `Content-Type: application/octet-stream`
+- `x-file-name: <encodeURIComponent(original filename)>`
+- `x-upload-id: <stable UUID for this file upload>` (recommended for retries)
+- Request body: raw file bytes, **not** multipart or base64.
+- Maximum **4 MiB (4,194,304 bytes) per file**, **5 attachments per message**.
+- Accepted extensions: JPG/JPEG, PNG, GIF, WebP, HEIC/HEIF, AVIF, PDF, TXT, CSV,
+  DOC/DOCX, XLS/XLSX, PPT/PPTX, ODT/ODS, ZIP, 7Z, RAR, MP3, WAV, M4A, OGG,
+  MP4, MOV, WebM. Executables and active web formats (HTML/SVG/JS) are rejected.
+- **201** on upload, **200** on identical retry, **409** if the upload UUID is
+  reused with different bytes/name, **413** for oversized files.
+- Response: `{ "id": "file-UUID", "fileName": "photo.jpg", "mimeType": "image/jpeg", "size": 12345 }`.
+
+Then send **POST prefix/{chatId}/messages**:
+
+```json
+{
+  "content": "Photo from the trip",
+  "attachmentIds": ["file-UUID"],
+  "clientMessageId": "STABLE_MESSAGE_UUID"
+}
+```
+
+`content` may be omitted or empty if there is an attachment or location. A successful upload
+is **not** a sent message: show sent state only after this second request succeeds.
+Keep uploaded file IDs and both UUIDs across retries. Retrying a message UUID with changed
+text, attachment IDs/order, location, or note visibility returns **409**.
+Files must belong to the same chat and the uploading sender role; arbitrary file URLs
+or another user's attachments cannot be sent.
+
+To display or download: **GET prefix/{chatId}/attachments/{fileId}**, with `x-api-key`.
+Add `?download=1` to force a download. The sending app must proxy this through its
+authenticated backend to its own browser/native client; never put the API key in a
+browser URL or an image tag. Signature-validated JPG/PNG/GIF/WebP can be rendered inline;
+other formats download. Do not treat HEIC/AVIF as a guaranteed browser preview.
+
+Message `attachments` contain the same metadata as the upload response. Private notes'
+files cannot be accessed by clients, including by guessing a file ID or copying a staff
+download URL. Staff routes have the same upload/download suffix under
+`/api/support/tickets/{chatId}` and use the existing staff cookie.
+
+## Location
+
+Send a static location in **POST prefix/{chatId}/messages**:
+
+```json
+{
+  "content": "",
+  "location": { "latitude": 40.7128, "longitude": -74.0060, "label": "Pickup point" },
+  "clientMessageId": "STABLE_MESSAGE_UUID"
+}
+```
+
+Latitude/longitude must be finite JSON numbers in [-90,90] and [-180,180].
+The existing application payload's optional `accuracyMeters` and `capturedAt` fields are
+also accepted and preserved (finite nonnegative accuracy up to 100000; a valid ISO timestamp).
+Label is optional, up to 200 characters. A message can contain text, files and location together.
+Locations persist with the message and are visible to both sides (unless in a staff private note).
+Display coordinates and a map link, e.g. `https://www.google.com/maps?q=40.7128,-74.0060`.
+Request device location only after the user explicitly chooses to share it; support manual
+coordinates when device permission is denied. This is a one-time point, **not live tracking**.
+
+### Existing application upload contract
+
+The identity-scoped endpoints introduced by the parallel application integration remain supported:
+`POST /api/external/support/{userType}/{userId}/files` and
+`GET /api/external/support/{userType}/{userId}/files/{fileId}`.
+They upload before chat creation, accept the original stable UUID v4 header and return
+`fileType`/`sizeBytes` as well as `mimeType`/`size`. Their UUID IDs can be passed to
+chat creation or message `attachmentIds`. Staff can read them at `/api/support/files/{fileId}`.
+Existing message metadata using either field naming convention renders in the CRM.
+The chat-scoped endpoints above are recommended for new integrations and staff-only drafts.
+Do not execute attachments: no antivirus scan is performed.

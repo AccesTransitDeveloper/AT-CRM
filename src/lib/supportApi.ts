@@ -1,6 +1,6 @@
 import { safeFetchJson } from "./api";
 import { requestStorageAccess } from "./storageAccess";
-import type { NewSupportChat, SupportChat, SupportReply } from "./supportTypes";
+import type { NewSupportChat, SupportAttachment, SupportChat, SupportReply } from "./supportTypes";
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   let result = await safeFetchJson<T>(path, { credentials: "same-origin", ...options });
@@ -15,6 +15,15 @@ const json = (method: string, body: unknown): RequestInit => ({
   method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
 });
 export const supportApi = {
+  upload: (id: string, file: File, uploadId: string) => request<SupportAttachment>(
+    `/api/support/tickets/${encodeURIComponent(id)}/attachments`, {
+      method: "POST", headers: { "Content-Type": "application/octet-stream",
+        "x-file-name": encodeURIComponent(file.name), "x-upload-id": uploadId }, body: file
+    }),
+  attachmentUrl: (id: string, fileId: string, download = false) =>
+    `${fileId.startsWith("file-")
+      ? `/api/support/tickets/${encodeURIComponent(id)}/attachments/${encodeURIComponent(fileId)}`
+      : `/api/support/files/${encodeURIComponent(fileId)}`}${download ? "?download=1" : ""}`,
   list: () => request<SupportChat[]>("/api/support/tickets"),
   get: (id: string, before?: number) => request<SupportChat>(
     `/api/support/tickets/${encodeURIComponent(id)}${before ? `?before=${before}` : ""}`

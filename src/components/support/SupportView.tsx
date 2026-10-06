@@ -3,13 +3,14 @@ import type { FormEvent } from 'react';
 import {
   AlertCircle, ArrowDown, ArrowLeft, ArrowUp, CheckCheck, ChevronDown,
   CircleUserRound, Clock3, Headphones, LoaderCircle, LockKeyhole, MessageCircle,
-  Plus, RefreshCw, Search, Send, ShieldCheck, SlidersHorizontal, UserRound,
+  Plus, RefreshCw, Search, ShieldCheck, SlidersHorizontal, UserRound,
   UsersRound, X
 } from 'lucide-react';
 import type { UserRole } from '../../types';
 import { useI18n } from '../../lib/i18n';
 import { supportApi } from '../../lib/supportApi';
 import { SupportMessageMedia } from './SupportMessageMedia';
+import { SupportReplyComposer } from './SupportReplyComposer';
 import type {
   NewSupportChat, SupportCategory, SupportChat, SupportMessage, SupportPriority,
   SupportStatus, SupportUserType
@@ -37,7 +38,15 @@ const priorityStyle: Record<SupportPriority, string> = {
 
 function mergeMessages(...groups: SupportMessage[][]): SupportMessage[] {
   const bySequence = new Map<number, SupportMessage>();
-  groups.flat().forEach((message) => bySequence.set(message.sequence, message));
+  groups.flat().forEach((message) => {
+    const previous = bySequence.get(message.sequence);
+    bySequence.set(message.sequence, {
+      ...previous,
+      ...message,
+      attachments: message.attachments?.length ? message.attachments : previous?.attachments ?? [],
+      location: message.location ?? previous?.location
+    });
+  });
   return [...bySequence.values()].sort((a, b) => a.sequence - b.sequence);
 }
 
@@ -77,16 +86,12 @@ export const SupportView = ({ currentRole }: SupportViewProps) => {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
   const [olderLoading, setOlderLoading] = useState(false);
-  const [savingReply, setSavingReply] = useState(false);
   const [savingCreate, setSavingCreate] = useState(false);
   const [error, setError] = useState('');
   const [chatError, setChatError] = useState('');
-  const [replyError, setReplyError] = useState('');
   const [createError, setCreateError] = useState('');
   const [readError, setReadError] = useState('');
   const [readRevision, setReadRevision] = useState(0);
-  const [reply, setReply] = useState('');
-  const [internalNote, setInternalNote] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [draft, setDraft] = useState({ userId: '', userName: '', userContact: '', message: '' });
   const [assigneeDraft, setAssigneeDraft] = useState('');
@@ -101,7 +106,6 @@ export const SupportView = ({ currentRole }: SupportViewProps) => {
     return () => { mounted.current = false; };
   }, []);
   const activeTypeRef = useRef(userType);
-  const replyRequests = useRef(new Map<string, { content: string; note: boolean; id: string }>());
   const [pendingCreate, setPendingCreate] = useState<{
     fingerprint: string;
     id: string;
@@ -230,7 +234,6 @@ export const SupportView = ({ currentRole }: SupportViewProps) => {
     setSelectedId(id);
     setSelected(null);
     setChatError('');
-    setReplyError('');
     setLoadingChat(true);
     const generation = ++selectionGeneration.current;
     try {
@@ -276,46 +279,6 @@ export const SupportView = ({ currentRole }: SupportViewProps) => {
   const unreadDrivers = chats.filter((chat) => chat.userType === 'driver').reduce((sum, chat) => sum + chat.unreadBySupport, 0);
   const unreadPassengers = chats.filter((chat) => chat.userType === 'passenger').reduce((sum, chat) => sum + chat.unreadBySupport, 0);
   const activeCount = chats.filter((chat) => chat.userType === userType && (chat.status === 'open' || chat.status === 'in_progress')).length;
-
-  const submitReply = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!selected || !reply.trim() || savingReply) return;
-    const content = reply.trim();
-    const existingRequest = replyRequests.current.get(selected.id);
-    if (existingRequest && (existingRequest.content !== content || existingRequest.note !== internalNote)) {
-      setReplyError(text(
-        'A previous reply may already have reached the server. Restore and retry that exact message before sending edited content.',
-        'Предыдущий ответ мог дойти до сервера. Восстановите и повторите тот же текст, прежде чем отправлять изменения.'
-      ));
-      return;
-    }
-    const request = existingRequest ?? { content, note: internalNote, id: uuid() };
-    replyRequests.current.set(selected.id, request);
-    const submittedNote = internalNote;
-    setSavingReply(true);
-    setReplyError('');
-    try {
-      const updated = await supportApi.reply(selected.id, {
-        content,
-        isInternalNote: internalNote,
-        clientMessageId: request.id
-      });
-      replyRequests.current.delete(selected.id);
-      if (selectionRef.current === selected.id) {
-        updateChat(updated);
-        setReply((current) => current.trim() === content ? '' : current);
-        setInternalNote((current) => current === submittedNote ? false : current);
-        setReplyError('');
-      }
-      void refreshList(true);
-    } catch (cause) {
-      if (selectionRef.current === selected.id) {
-        setReplyError(cause instanceof Error ? cause.message : text('Message could not be sent. Retry to continue the same submission.', 'Не удалось отправить сообщение. Повторите попытку для этой же отправки.'));
-      }
-    } finally {
-      setSavingReply(false);
-    }
-  };
 
   const submitCreate = async (event: FormEvent) => {
     event.preventDefault();
@@ -447,8 +410,6 @@ export const SupportView = ({ currentRole }: SupportViewProps) => {
     hour: '2-digit', minute: '2-digit'
   }).format(new Date(date));
   const isStaff = ['admin', 'support', 'dispatcher', 'driver_manager', 'finance'].includes(currentRole);
-  const pendingReply = selected ? replyRequests.current.get(selected.id) : undefined;
-
   return (
     <main className="min-h-[100dvh] min-w-0 px-3 py-4 text-slate-100 sm:px-6 sm:py-6">
       <div className="mx-auto min-w-0 max-w-[1500px]">
@@ -641,54 +602,25 @@ export const SupportView = ({ currentRole }: SupportViewProps) => {
                       <div className={`mb-1.5 flex items-center gap-2 px-1 text-[10px] text-slate-500 ${isOwnSide ? 'flex-row-reverse' : ''}`}>
                         <span className="font-medium text-slate-300">{message.senderName}</span><time>{dateLabel(message.timestamp, true)}</time>
                       </div>
-                      <div className={`rounded-2xl px-4 py-3 text-[13px] leading-relaxed shadow-sm ${message.isInternalNote
+                      {message.content && <div className={`rounded-2xl px-4 py-3 text-[13px] leading-relaxed shadow-sm ${message.isInternalNote
                         ? 'rounded-tr-sm border border-amber-200/20 bg-[#3a3428] text-amber-50'
                         : isOwnSide ? 'rounded-tr-sm bg-[#bdd7df] text-[#1b2b32]' : 'rounded-tl-sm border border-slate-600/70 bg-[#263641] text-slate-100'}`}>
-                        <SupportMessageMedia attachments={message.attachments} location={message.location} locale={ru ? 'ru-RU' : 'en-US'}
-                          labels={{ location: text('Shared location', 'Геопозиция'), accuracy: text('accuracy', 'точность'), openMap: text('Open in map', 'Открыть на карте'), download: text('Download', 'Скачать') }} />
-                        {!((message.attachments?.length || message.location) && ['Shared attachment', 'Shared location'].includes(message.content)) &&
-                          <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>}
-                      </div>
+                        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{message.content}</p>
+                      </div>}
+                      <SupportMessageMedia chatId={selected.id} attachments={message.attachments ?? []}
+                        location={message.location} isInternalNote={message.isInternalNote} text={text} />
                       {isOwnSide && <span className="mt-1 mr-1 inline-flex items-center gap-1 text-[9px] text-slate-500"><CheckCheck size={12} />{text('Sent', 'Отправлено')}</span>}
                     </div>
                   </article>;
                 })}
               </div>
-              <div className="border-t border-slate-700/70 bg-[#1b2934] px-4 py-3 sm:px-6 sm:py-4">
-                {isStaff && <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <label className={`inline-flex cursor-pointer items-center gap-2 text-xs ${internalNote ? 'text-amber-100' : 'text-slate-400'}`}>
-                    <input type="checkbox" checked={internalNote} onChange={(e) => setInternalNote(e.target.checked)} className="h-4 w-4 accent-amber-300" />
-                    <LockKeyhole size={13} />{text('Internal note — visible to staff only', 'Внутренняя заметка — видна только команде')}
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <label className="text-[10px] uppercase tracking-wider text-slate-500" htmlFor="support-assignee">{text('Assigned to', 'Ответственный')}</label>
-                    <input id="support-assignee" value={assigneeDraft} onChange={(e) => setAssigneeDraft(e.target.value)}
-                      onBlur={() => { if (assigneeDraft !== selected.assignedTo) void updateSelected({ assignedTo: assigneeDraft.trim() }); }}
-                      onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }}
-                      placeholder={text('Unassigned', 'Не назначен')}
-                      className="h-8 w-32 rounded-md border border-slate-700 bg-[#14202a] px-2 text-xs text-slate-200 outline-none focus:border-sky-200/50" />
-                  </div>
-                </div>}
-                {replyError && <div role="alert" className="mb-2 flex flex-wrap items-center gap-2 text-xs text-rose-200">
-                  <AlertCircle size={14} /><span className="flex-1">{replyError}</span>
-                  {pendingReply && <button type="button" onClick={() => {
-                    setReply(pendingReply.content);
-                    setInternalNote(pendingReply.note);
-                  }} className="shrink-0 font-semibold underline">{text('Restore exact message', 'Восстановить исходный текст')}</button>}
-                </div>}
-                <form onSubmit={(event) => void submitReply(event)} className={`flex items-end gap-2 rounded-xl border p-2 ${internalNote ? 'border-amber-200/25 bg-[#2a2925]' : 'border-slate-600/70 bg-[#121e27]'}`}>
-                  <textarea value={reply} onChange={(event) => setReply(event.target.value)} rows={2}
-                    onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}
-                    placeholder={internalNote ? text('Write a private staff note…', 'Напишите внутреннюю заметку…') : text('Write a reply…', 'Напишите ответ…')}
-                    aria-label={text('Message', 'Сообщение')}
-                    className="min-w-0 max-h-36 min-h-[46px] flex-1 resize-y bg-transparent px-2 py-2 text-sm leading-relaxed text-slate-100 placeholder:text-slate-500 outline-none" />
-                  <button type="submit" disabled={!reply.trim() || savingReply} className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-lg px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${internalNote ? 'bg-amber-200 text-[#342b1c] hover:bg-amber-100' : 'bg-sky-200 text-[#1b2b32] hover:bg-sky-100'}`}>
-                    {savingReply ? <LoaderCircle size={15} className="animate-spin" /> : <Send size={15} />}
-                    <span className="hidden sm:inline">{savingReply ? text('Sending', 'Отправка') : text('Send', 'Отправить')}</span>
-                  </button>
-                </form>
-                <p className="mt-2 px-1 text-[10px] text-slate-500">{text('Enter to send · Shift + Enter for a new line', 'Enter — отправить · Shift + Enter — новая строка')}</p>
-              </div>
+              <SupportReplyComposer key={selected.id} chatId={selected.id} isStaff={isStaff} assignedTo={assigneeDraft}
+                onAssigneeChange={setAssigneeDraft}
+                onAssign={() => { if (assigneeDraft !== selected.assignedTo) void updateSelected({ assignedTo: assigneeDraft.trim() }); }}
+                onSendSuccess={(updated) => {
+                  if (selectionRef.current === updated.id) updateChat(updated);
+                  void refreshList(true);
+                }} text={text} />
             </> : <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
               <AlertCircle size={25} className="text-rose-200" /><p className="text-sm text-slate-300">{chatError || text('This conversation could not be opened.', 'Не удалось открыть переписку.')}</p>
               <button type="button" onClick={() => selectedId && void selectChat(selectedId)} className="rounded-lg border border-slate-600 px-3 py-2 text-xs text-slate-200 hover:bg-slate-700">{text('Retry', 'Повторить')}</button>

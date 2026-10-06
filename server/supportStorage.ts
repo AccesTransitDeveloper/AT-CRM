@@ -1,7 +1,8 @@
 import { neon } from "@neondatabase/serverless";
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHash } from "node:crypto";
 import { classifySupportMessage } from "./supportClassification.js";
-import type { NewSupportChat, SupportChat, SupportMessage, SupportUserType } from "../src/lib/supportTypes.js";
+import type { NewSupportChat, SupportAttachment, SupportChat, SupportLocation, SupportMessage, SupportUserType } from "../src/lib/supportTypes.js";
+import { supportFiles } from "./supportFiles.js";
 
 export interface SupportIdentity { userType: SupportUserType; userId: string }
 export function supportError(status: number, message: string): never {
@@ -27,14 +28,27 @@ async function ensureSchema() {
         sender_role text NOT NULL CHECK (sender_role IN ('driver','user','support_agent')),
         content text NOT NULL, is_internal_note boolean NOT NULL DEFAULT false,
         client_message_id text, created_at timestamptz NOT NULL DEFAULT clock_timestamp())`,
+      sql`ALTER TABLE crm_support_messages ADD COLUMN IF NOT EXISTS attachments jsonb NOT NULL DEFAULT '[]'::jsonb`,
+      sql`ALTER TABLE crm_support_messages ADD COLUMN IF NOT EXISTS location jsonb`,
+      sql`CREATE TABLE IF NOT EXISTS crm_support_chat_files (
+        id text PRIMARY KEY, ticket_id text NOT NULL REFERENCES crm_support_tickets(id) ON DELETE CASCADE,
+        sender_role text NOT NULL, upload_key text NOT NULL, blob_path text NOT NULL,
+        file_name text NOT NULL, mime_type text NOT NULL, size integer NOT NULL, sha256 text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(), UNIQUE(ticket_id,sender_role,upload_key))`,
+      sql`DO $$ BEGIN
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+          AND table_name='crm_support_files' AND column_name='upload_key') THEN
+          INSERT INTO crm_support_chat_files
+            SELECT id,ticket_id,sender_role,upload_key,blob_path,file_name,mime_type,size,sha256,created_at
+            FROM crm_support_files ON CONFLICT DO NOTHING;
+        END IF;
+      END $$`,
       sql`CREATE UNIQUE INDEX IF NOT EXISTS crm_support_request_unique
         ON crm_support_tickets(user_type, external_user_id, request_key) WHERE request_key IS NOT NULL`,
       sql`CREATE UNIQUE INDEX IF NOT EXISTS crm_support_message_unique
         ON crm_support_messages(ticket_id, sender_role, client_message_id) WHERE client_message_id IS NOT NULL`,
       sql`CREATE INDEX IF NOT EXISTS crm_support_identity_idx ON crm_support_tickets(user_type, external_user_id)`,
       sql`CREATE INDEX IF NOT EXISTS crm_support_message_order_idx ON crm_support_messages(ticket_id, sequence)`
-      ,sql`ALTER TABLE crm_support_messages ADD COLUMN IF NOT EXISTS attachments jsonb NOT NULL DEFAULT '[]'::jsonb`
-      ,sql`ALTER TABLE crm_support_messages ADD COLUMN IF NOT EXISTS location jsonb`
     ]);
   })().catch(error => { schemaReady = undefined; throw error; });
   await schemaReady;
@@ -43,7 +57,10 @@ function message(row: any): SupportMessage {
   return {
     id: row.id, sequence: Number(row.sequence), senderName: row.sender_name, senderRole: row.sender_role,
     content: row.content, timestamp: new Date(row.created_at).toISOString(), isInternalNote: row.is_internal_note,
-    attachments: row.attachments || [], ...(row.location ? { location: row.location } : {}),
+    attachments: (row.attachments || []).map((file: any) => ({
+      ...file, mimeType: file.mimeType || file.fileType, size: file.size ?? file.sizeBytes,
+      fileType: file.fileType || file.mimeType, sizeBytes: file.sizeBytes ?? file.size
+    })), ...(row.location ? { location: row.location } : {}),
     ...(row.client_message_id ? { clientMessageId: row.client_message_id } : {})
   };
 }
@@ -58,6 +75,30 @@ function chat(row: any, external: boolean): SupportChat {
   };
 }
 export const supportStorage = {
+  async findUpload(ticketId: string, role: string, key: string, name: string, bytes: Buffer): Promise<SupportAttachment | undefined> {
+    await ensureSchema(); const sql = client();
+    const rows = await sql`SELECT * FROM crm_support_chat_files WHERE ticket_id=${ticketId} AND sender_role=${role} AND upload_key=${key}`;
+    if (!rows[0]) return undefined;
+    if (rows[0].file_name !== name || rows[0].sha256 !== createHash("sha256").update(bytes).digest("hex"))
+      supportError(409, "x-upload-id was already used for a different file");
+    return fileMetadata(rows[0]);
+  },
+  async addFile(ticketId: string, role: string, key: string, path: string, name: string, mime: string, bytes: Buffer) {
+    await ensureSchema(); const sql = client(); const id = `file-${randomUUID()}`;
+    const rows = await sql`INSERT INTO crm_support_chat_files (id,ticket_id,sender_role,upload_key,blob_path,file_name,mime_type,size,sha256)
+      VALUES (${id},${ticketId},${role},${key},${path},${name},${mime},${bytes.length},${createHash("sha256").update(bytes).digest("hex")})
+      ON CONFLICT DO NOTHING RETURNING id`;
+    return { created: rows.length > 0, attachment: (await this.findUpload(ticketId, role, key, name, bytes))! };
+  },
+  async readFile(ticketId: string, fileId: string, identity?: SupportIdentity) {
+    await ensureSchema(); const sql = client();
+    const role = identity?.userType === "driver" ? "driver" : "user";
+    const rows = await sql`SELECT f.* FROM crm_support_chat_files f WHERE f.ticket_id=${ticketId} AND f.id=${fileId}
+      AND (${!identity} OR f.sender_role=${role} OR EXISTS (
+        SELECT 1 FROM crm_support_messages m WHERE m.ticket_id=f.ticket_id AND NOT m.is_internal_note
+        AND m.attachments @> ${JSON.stringify([{ id: fileId }])}::jsonb))`;
+    return rows[0];
+  },
   async list(identity?: SupportIdentity): Promise<SupportChat[]> {
     await ensureSchema(); const sql = client(); const external = Boolean(identity);
     const rows = await sql`SELECT t.*,
@@ -65,7 +106,7 @@ export const supportStorage = {
         AND m.sequence>t.support_read_sequence) AS support_unread,
       (SELECT count(*) FROM crm_support_messages m WHERE m.ticket_id=t.id AND m.sender_role='support_agent'
         AND NOT m.is_internal_note AND m.sequence>t.client_read_sequence) AS client_unread,
-      (SELECT m.content FROM crm_support_messages m WHERE m.ticket_id=t.id
+      (SELECT coalesce(nullif(m.content,''),CASE WHEN m.location IS NOT NULL THEN 'Location' ELSE 'Attachment' END) FROM crm_support_messages m WHERE m.ticket_id=t.id
         AND (${external}=false OR NOT m.is_internal_note) ORDER BY m.sequence DESC LIMIT 1) AS last_message
       FROM crm_support_tickets t
       WHERE (${identity?.userType || null}::text IS NULL OR
@@ -80,7 +121,7 @@ export const supportStorage = {
         AND m.sequence>t.support_read_sequence) AS support_unread,
       (SELECT count(*) FROM crm_support_messages m WHERE m.ticket_id=t.id AND m.sender_role='support_agent'
         AND NOT m.is_internal_note AND m.sequence>t.client_read_sequence) AS client_unread,
-      (SELECT m.content FROM crm_support_messages m WHERE m.ticket_id=t.id
+      (SELECT coalesce(nullif(m.content,''),CASE WHEN m.location IS NOT NULL THEN 'Location' ELSE 'Attachment' END) FROM crm_support_messages m WHERE m.ticket_id=t.id
         AND (${external}=false OR NOT m.is_internal_note) ORDER BY m.sequence DESC LIMIT 1) AS last_message
       FROM crm_support_tickets t WHERE t.id=${id} AND
       (${identity?.userType || null}::text IS NULL OR
@@ -122,7 +163,9 @@ export const supportStorage = {
       const first = await sql`SELECT content,attachments,location FROM crm_support_messages WHERE ticket_id=${actualId}
         ORDER BY sequence LIMIT 1`;
       if (first[0].content !== data.message) supportError(409, "requestId was already used for a different message");
-      if (!sameMedia(first[0], data)) supportError(409, "requestId was already used for different attachments or location");
+      if (JSON.stringify(first[0].attachments.map((file: SupportAttachment) => file.id)) !== JSON.stringify((data.attachments || []).map(file => file.id)) ||
+          JSON.stringify(first[0].location ? normalizeLocation(first[0].location) : null) !== JSON.stringify(data.location || null))
+        supportError(409, "requestId was already used for different attachments or location");
     }
     return (await this.get(actualId, staff ? undefined : data))!;
   },
@@ -136,15 +179,24 @@ export const supportStorage = {
   async addMessage(id: string, data: {
     content: string; senderName: string; senderRole: SupportMessage["senderRole"];
     isInternalNote: boolean; clientMessageId?: string;
-    attachments?: NewSupportChat["attachments"]; location?: NewSupportChat["location"];
+    attachmentIds?: string[]; location?: SupportLocation;
   }, identity?: SupportIdentity): Promise<SupportChat> {
-    if (!await this.get(id, identity)) supportError(404, "Chat not found");
+    const ticket = await this.get(id, identity);
+    if (!ticket) supportError(404, "Chat not found");
     const sql = client(); const messageId = `msg-${randomUUID()}`;
+    const scopedIds = (data.attachmentIds || []).filter(fileId => fileId.startsWith("file-"));
+    const files = scopedIds.length ? await sql`SELECT * FROM crm_support_chat_files
+      WHERE ticket_id=${id} AND sender_role=${data.senderRole} AND id=ANY(${scopedIds}::text[])` : [];
+    if (files.length !== scopedIds.length) supportError(404, "Attachment not found or not owned by sender");
+    const legacyFiles = await supportFiles.resolve((data.attachmentIds || []).filter(fileId => !fileId.startsWith("file-")),
+      { userType: ticket!.userType, userId: ticket!.userId });
+    const attachments = (data.attachmentIds || []).map(fileId =>
+      fileId.startsWith("file-") ? fileMetadata(files.find(file => file.id === fileId)) : legacyFiles.find(file => file.id === fileId)!);
     const isClient = data.senderRole !== "support_agent";
     await sql.transaction([
       sql`INSERT INTO crm_support_messages (id,ticket_id,sender_name,sender_role,content,is_internal_note,client_message_id,attachments,location)
         VALUES (${messageId},${id},${data.senderName},${data.senderRole},${data.content},${data.isInternalNote},${data.clientMessageId || null},
-          ${JSON.stringify(data.attachments || [])}::jsonb,${data.location ? JSON.stringify(data.location) : null}::jsonb)
+          ${JSON.stringify(attachments)}::jsonb,${data.location ? JSON.stringify(data.location) : null}::jsonb)
         ON CONFLICT DO NOTHING`,
       sql`UPDATE crm_support_tickets SET updated_at=clock_timestamp(),
         payload=jsonb_set(payload,'{status}',to_jsonb(CASE
@@ -156,9 +208,10 @@ export const supportStorage = {
     if (data.clientMessageId) {
       const prior = await sql`SELECT content,is_internal_note,attachments,location FROM crm_support_messages WHERE ticket_id=${id}
         AND sender_role=${data.senderRole} AND client_message_id=${data.clientMessageId}`;
-      if (prior[0].content !== data.content || prior[0].is_internal_note !== data.isInternalNote)
+      if (prior[0].content !== data.content || prior[0].is_internal_note !== data.isInternalNote ||
+          JSON.stringify(prior[0].attachments.map((file: SupportAttachment) => file.id)) !== JSON.stringify(data.attachmentIds || []) ||
+          JSON.stringify(prior[0].location ? normalizeLocation(prior[0].location) : null) !== JSON.stringify(data.location || null))
         supportError(409, "clientMessageId was already used for a different message");
-      if (!sameMedia(prior[0], data)) supportError(409, "clientMessageId was already used for different attachments or location");
     }
     return (await this.get(id, identity))!;
   },
@@ -173,8 +226,12 @@ export const supportStorage = {
       WHERE id=${id}`;
   }
 };
-function sameMedia(row: any, data: Pick<NewSupportChat, "attachments" | "location">) {
-  const ids = (value: any[]) => value.map(v => v.id).sort().join(",");
-  const loc = (v: any) => v ? [v.latitude, v.longitude, v.accuracyMeters, v.capturedAt].join("|") : "";
-  return ids(row.attachments || []) === ids(data.attachments || []) && loc(row.location) === loc(data.location);
+function fileMetadata(row: any): SupportAttachment {
+  return { id: row.id, fileName: row.file_name, mimeType: row.mime_type, size: row.size,
+    fileType: row.mime_type, sizeBytes: row.size };
+}
+function normalizeLocation(value: SupportLocation): SupportLocation {
+  return { latitude: value.latitude, longitude: value.longitude, ...(value.label ? { label: value.label } : {}),
+    ...(value.accuracyMeters !== undefined ? { accuracyMeters: value.accuracyMeters } : {}),
+    ...(value.capturedAt ? { capturedAt: value.capturedAt } : {}) };
 }

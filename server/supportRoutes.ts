@@ -2,7 +2,8 @@ import express from "express";
 import { requireDriverAccess } from "./driverStorageAuth.js";
 import { supportStorage, supportError, type SupportIdentity } from "./supportStorage.js";
 import type { NewSupportChat, SupportUserType } from "../src/lib/supportTypes.js";
-import { supportFiles, supportLocation, uploadUuid } from "./supportFiles.js";
+import { registerSupportMediaRoutes, supportMessageMedia } from "./supportMedia.js";
+import { supportFiles, uploadUuid } from "./supportFiles.js";
 const statuses = ["open", "in_progress", "resolved", "closed"];
 const priorities = ["low", "medium", "high", "urgent"];
 const categories = ["fare_dispute", "trip_delay", "vehicle_condition", "app_issue", "mta_dispatch", "account_access", "documents", "safety", "other"];
@@ -26,9 +27,6 @@ function userId(value: unknown): string {
 function identity(req: express.Request): SupportIdentity {
   return { userType: userType(req.params.userType), userId: userId(req.params.userId) };
 }
-function chatParam(req: express.Request): string {
-  return text(req.params.id, "chat/file ID", 200, true);
-}
 function before(req: express.Request): number | undefined {
   if (req.query.before === undefined) return undefined;
   const value = Number(req.query.before);
@@ -37,6 +35,8 @@ function before(req: express.Request): number | undefined {
 }
 async function creation(body: any, owner?: SupportIdentity): Promise<NewSupportChat> {
   const who = owner || { userType: userType(body?.userType), userId: userId(body?.userId) };
+  const media = body?.attachmentIds !== undefined || body?.location !== undefined
+    ? supportMessageMedia({ ...body, content: body?.message }) : undefined;
   return {
     ...who,
     userName: text(body?.userName, "userName", 150, true),
@@ -44,29 +44,28 @@ async function creation(body: any, owner?: SupportIdentity): Promise<NewSupportC
     message: text(body?.message, "message", 4000, true),
     relatedOrderId: text(body?.relatedOrderId, "relatedOrderId", 100) || undefined,
     requestId: text(body?.requestId, "requestId", 100) || undefined,
-    attachments: await supportFiles.resolve(body?.attachmentIds, who),
-    location: supportLocation(body?.location)
+    ...(media ? { attachments: await supportFiles.resolve(media.attachmentIds, who), location: media.location } : {})
   };
 }
 export function registerSupportRoutes(app: express.Express) {
   // Staff uses the existing storage session; external paths always require the server API key.
   app.use(["/api/support", "/api/tickets", "/api/external/support"], requireDriverAccess);
-  app.get("/api/support/files/:id", wrap(async (req, res) => supportFiles.serve(chatParam(req), res, undefined, Boolean(req.query.download))));
+  registerSupportMediaRoutes(app, "/api/support/tickets", () => undefined);
+  registerSupportMediaRoutes(app, "/api/external/support/:userType/:userId/chats", identity);
+  app.get("/api/support/files/:id", wrap(async (req, res) => supportFiles.serve(req.params.id, res, undefined, Boolean(req.query.download))));
   const files = "/api/external/support/:userType/:userId/files";
   app.post(files, express.raw({ type: "application/octet-stream", limit: "4mb" }), wrap(async (req, res) => {
-    const who = identity(req);
     if (!Buffer.isBuffer(req.body)) supportError(400, "Send file bytes as application/octet-stream");
     let name: string;
-    try { name = decodeURIComponent(req.get("x-file-name") || ""); }
-    catch { supportError(400, "Invalid file name"); }
-    res.status(201).json(await supportFiles.upload(who, req.body, name!, uploadUuid(req.get("x-upload-id"))));
+    try { name = decodeURIComponent(req.get("x-file-name") || ""); } catch { supportError(400, "Invalid file name"); }
+    res.status(201).json(await supportFiles.upload(identity(req), req.body, name!, uploadUuid(req.get("x-upload-id"))));
   }));
-  app.get(`${files}/:id`, wrap(async (req, res) => supportFiles.serve(chatParam(req), res, identity(req), Boolean(req.query.download))));
+  app.get(`${files}/:id`, wrap(async (req, res) => supportFiles.serve(req.params.id, res, identity(req), Boolean(req.query.download))));
   app.get(["/api/support/tickets", "/api/tickets"], wrap(async (_req, res) => {
     res.set("Cache-Control", "private, no-store").json(await supportStorage.list());
   }));
   app.get(["/api/support/tickets/:id", "/api/tickets/:id"], wrap(async (req, res) => {
-    const chat = await supportStorage.get(chatParam(req), undefined, before(req));
+    const chat = await supportStorage.get(req.params.id, undefined, before(req));
     if (!chat) supportError(404, "Chat not found");
     res.set("Cache-Control", "private, no-store").json(chat);
   }));
@@ -82,13 +81,14 @@ export function registerSupportRoutes(app: express.Express) {
       }
     if (req.body?.assignedTo !== undefined) data.assignedTo = text(req.body.assignedTo, "assignedTo", 150);
     if (!Object.keys(data).length) supportError(400, "No supported updates");
-    res.json(await supportStorage.update(chatParam(req), data));
+    res.json(await supportStorage.update(req.params.id, data));
   }));
   app.post(["/api/support/tickets/:id/messages", "/api/tickets/:id/messages"], wrap(async (req, res) => {
     if (req.body?.isInternalNote !== undefined && typeof req.body.isInternalNote !== "boolean")
       supportError(400, "Invalid isInternalNote");
-    res.status(201).json(await supportStorage.addMessage(chatParam(req), {
-      content: text(req.body?.content, "content", 4000, true), senderName: "AT Support Agent",
+    res.status(201).json(await supportStorage.addMessage(req.params.id, {
+      ...supportMessageMedia(req.body),
+      content: text(req.body?.content, "content", 4000), senderName: "AT Support Agent",
       senderRole: "support_agent", isInternalNote: req.body?.isInternalNote === true,
       clientMessageId: text(req.body?.clientMessageId, "clientMessageId", 100) || undefined
     }));
@@ -96,7 +96,7 @@ export function registerSupportRoutes(app: express.Express) {
   app.post("/api/support/tickets/:id/read", wrap(async (req, res) => {
     const seq = req.body?.throughSequence;
     if (!Number.isSafeInteger(seq) || seq < 0) supportError(400, "throughSequence must be a non-negative integer");
-    await supportStorage.markRead(chatParam(req), seq); res.json({ success: true });
+    await supportStorage.markRead(req.params.id, seq); res.json({ success: true });
   }));
   const path = "/api/external/support/:userType/:userId/chats";
   app.get(path, wrap(async (req, res) => {
@@ -106,31 +106,30 @@ export function registerSupportRoutes(app: express.Express) {
     res.status(201).json(await supportStorage.create(await creation(req.body, identity(req)), false));
   }));
   app.get(`${path}/:id`, wrap(async (req, res) => {
-    const chat = await supportStorage.get(chatParam(req), identity(req), before(req));
+    const chat = await supportStorage.get(req.params.id, identity(req), before(req));
     if (!chat) supportError(404, "Chat not found");
     res.set("Cache-Control", "private, no-store").json(chat);
   }));
   app.post(`${path}/:id/messages`, wrap(async (req, res) => {
     const owner = identity(req);
-    const chat = await supportStorage.get(chatParam(req), owner);
+    const chat = await supportStorage.get(req.params.id, owner);
     if (!chat) supportError(404, "Chat not found");
     // The client cannot impersonate support or create internal notes.
-    res.status(201).json(await supportStorage.addMessage(chatParam(req), {
-      content: text(req.body?.content, "content", 4000, true), senderName: chat.userName,
+    res.status(201).json(await supportStorage.addMessage(req.params.id, {
+      ...supportMessageMedia(req.body),
+      content: text(req.body?.content, "content", 4000), senderName: chat.userName,
       senderRole: owner.userType === "driver" ? "driver" : "user", isInternalNote: false,
       clientMessageId: text(req.body?.clientMessageId, "clientMessageId", 100) || undefined
-      ,attachments: await supportFiles.resolve(req.body?.attachmentIds, owner)
-      ,location: supportLocation(req.body?.location)
     }, owner));
   }));
   app.post(`${path}/:id/read`, wrap(async (req, res) => {
     const seq = req.body?.throughSequence;
     if (!Number.isSafeInteger(seq) || seq < 0) supportError(400, "throughSequence must be a non-negative integer");
-    await supportStorage.markRead(chatParam(req), seq, identity(req)); res.json({ success: true });
+    await supportStorage.markRead(req.params.id, seq, identity(req)); res.json({ success: true });
   }));
   app.use(["/api/support", "/api/tickets", "/api/external/support"],
     (error: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-      const status = [400, 404, 409, 413, 503].includes(error?.status) ? error.status : error?.type === "entity.too.large" ? 413 : 503;
+      const status = [400, 404, 409, 413, 503].includes(error?.status) ? error.status : 503;
       res.status(status).json({
         error: status === 503 ? "Support storage is temporarily unavailable" : error.message
       });
