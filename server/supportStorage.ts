@@ -49,6 +49,25 @@ async function ensureSchema() {
         ON crm_support_messages(ticket_id, sender_role, client_message_id) WHERE client_message_id IS NOT NULL`,
       sql`CREATE INDEX IF NOT EXISTS crm_support_identity_idx ON crm_support_tickets(user_type, external_user_id)`,
       sql`CREATE INDEX IF NOT EXISTS crm_support_message_order_idx ON crm_support_messages(ticket_id, sequence)`
+      ,sql`CREATE TABLE IF NOT EXISTS crm_support_push_outbox (
+        event_id text PRIMARY KEY REFERENCES crm_support_messages(id) ON DELETE CASCADE,
+        state text NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','accepted','suppressed')),
+        created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz)`,
+      sql`CREATE INDEX IF NOT EXISTS crm_support_push_pending ON crm_support_push_outbox(created_at)
+        WHERE state='pending'`,
+      // The trigger participates in the message transaction: even attachment-only
+      // replies survive a crashed HTTP request and cannot miss their push event.
+      sql`CREATE OR REPLACE FUNCTION crm_support_enqueue_push() RETURNS trigger AS $$
+        BEGIN
+          IF NEW.sender_role='support_agent' AND NOT NEW.is_internal_note AND EXISTS(
+            SELECT 1 FROM crm_support_tickets WHERE id=NEW.ticket_id AND user_type='passenger') THEN
+            INSERT INTO crm_support_push_outbox(event_id) VALUES(NEW.id) ON CONFLICT DO NOTHING;
+          END IF;
+          RETURN NEW;
+        END; $$ LANGUAGE plpgsql`,
+      sql`DROP TRIGGER IF EXISTS crm_support_enqueue_push_trigger ON crm_support_messages`,
+      sql`CREATE TRIGGER crm_support_enqueue_push_trigger AFTER INSERT ON crm_support_messages
+        FOR EACH ROW EXECUTE FUNCTION crm_support_enqueue_push()`
     ]);
   })().catch(error => { schemaReady = undefined; throw error; });
   await schemaReady;
@@ -75,6 +94,29 @@ function chat(row: any, external: boolean): SupportChat {
   };
 }
 export const supportStorage = {
+  async pendingPushes(eventId?: string) {
+    await ensureSchema(); const sql = client();
+    // Canonical ownership comes from the ticket, never an incoming callback.
+    await sql`UPDATE crm_support_push_outbox o SET state='suppressed',completed_at=now()
+      FROM crm_support_messages m,crm_support_tickets t
+      WHERE o.event_id=m.id AND m.ticket_id=t.id AND o.state='pending' AND
+        (t.payload->>'status' IN ('resolved','closed') OR m.sequence<=t.client_read_sequence
+         OR o.created_at<now()-interval '7 days')`;
+    const rows = await sql`SELECT m.id AS "eventId",m.ticket_id AS "chatId",
+      t.external_user_id AS "ownerId",m.sequence::text AS sequence
+      FROM crm_support_push_outbox o JOIN crm_support_messages m ON m.id=o.event_id
+      JOIN crm_support_tickets t ON t.id=m.ticket_id
+      WHERE o.state='pending' AND t.user_type='passenger'
+        AND m.sender_role='support_agent' AND NOT m.is_internal_note
+        AND (${eventId || null}::text IS NULL OR o.event_id=${eventId || null})
+      ORDER BY o.created_at LIMIT 100`;
+    return rows;
+  },
+  async acknowledgePush(eventId: string) {
+    await ensureSchema(); const sql = client();
+    await sql`UPDATE crm_support_push_outbox SET state='accepted',completed_at=now()
+      WHERE event_id=${eventId} AND state='pending'`;
+  },
   async findUpload(ticketId: string, role: string, key: string, name: string, bytes: Buffer): Promise<SupportAttachment | undefined> {
     await ensureSchema(); const sql = client();
     const rows = await sql`SELECT * FROM crm_support_chat_files WHERE ticket_id=${ticketId} AND sender_role=${role} AND upload_key=${key}`;

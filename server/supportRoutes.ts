@@ -50,6 +50,18 @@ async function creation(body: any, owner?: SupportIdentity): Promise<NewSupportC
 export function registerSupportRoutes(app: express.Express) {
   // Staff uses the existing storage session; external paths always require the server API key.
   app.use(["/api/support", "/api/tickets", "/api/external/support"], requireDriverAccess);
+  // External prefix requires the server key; a staff browser cookie is insufficient.
+  app.get("/api/external/support/push-events", wrap(async (_req, res) => {
+    res.set("Cache-Control", "no-store").json(await supportStorage.pendingPushes());
+  }));
+  app.get("/api/external/support/push-events/:id", wrap(async (req, res) => {
+    const events = await supportStorage.pendingPushes(text(req.params.id, "eventId", 100, true));
+    res.set("Cache-Control", "no-store").json(events[0] || null);
+  }));
+  app.post("/api/external/support/push-events/:id/accepted", wrap(async (req, res) => {
+    await supportStorage.acknowledgePush(text(req.params.id, "eventId", 100, true));
+    res.json({ accepted: true });
+  }));
   registerSupportMediaRoutes(app, "/api/support/tickets", () => undefined);
   registerSupportMediaRoutes(app, "/api/external/support/:userType/:userId/chats", identity);
   app.get("/api/support/files/:id", wrap(async (req, res) => supportFiles.serve(req.params.id, res, undefined, Boolean(req.query.download))));
