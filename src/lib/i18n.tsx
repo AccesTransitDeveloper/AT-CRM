@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
 import { en } from '../locales/en';
 import { ru } from '../locales/ru';
 import { Globe, Check } from 'lucide-react';
@@ -106,11 +106,39 @@ export const useI18n = useTranslation;
  */
 export const LanguageSwitch: React.FC = () => {
   const { language, setLanguage } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!wrapper.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setOpen(false); trigger.current?.focus(); }
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+  const choose = (next: Language) => {
+    setLanguage(next);
+    setOpen(false);
+    trigger.current?.focus();
+  };
 
   return (
-    <div className="relative group">
+    <div className="relative" ref={wrapper}>
       <button
         type="button"
+        ref={trigger}
+        onClick={() => setOpen(value => !value)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls="language-switcher-menu"
         id="language-switcher-btn"
         className="flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700/80 px-2.5 py-1.5 rounded-lg border border-slate-700 hover:border-slate-600 transition-all text-xs text-slate-200"
         title="Switch Language / Сменить язык"
@@ -120,10 +148,12 @@ export const LanguageSwitch: React.FC = () => {
       </button>
 
       {/* Dropdown Menu */}
-      <div className="absolute right-0 mt-1 w-36 bg-slate-800 rounded-xl shadow-2xl border border-slate-700 p-1 hidden group-hover:block hover:block z-50">
+      <div id="language-switcher-menu" role="menu" className={`absolute right-0 mt-1 w-36 bg-slate-800 rounded-xl shadow-2xl border border-slate-700 p-1 z-50 ${open ? 'block' : 'hidden'}`}>
         <button
           type="button"
-          onClick={() => setLanguage('en')}
+          role="menuitemradio"
+          aria-checked={language === 'en'}
+          onClick={() => choose('en')}
           className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between ${
             language === 'en'
               ? 'bg-sky-600/30 text-sky-300 font-semibold border border-sky-500/30'
@@ -135,7 +165,9 @@ export const LanguageSwitch: React.FC = () => {
         </button>
         <button
           type="button"
-          onClick={() => setLanguage('ru')}
+          role="menuitemradio"
+          aria-checked={language === 'ru'}
+          onClick={() => choose('ru')}
           className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors flex items-center justify-between mt-0.5 ${
             language === 'ru'
               ? 'bg-sky-600/30 text-sky-300 font-semibold border border-sky-500/30'

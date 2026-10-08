@@ -11,6 +11,7 @@ import { downloadTlcCsv, TLC_BASE_NUMBER } from '../../lib/tlcExport';
 import { calculateMtaPaymentBreakdown, canViewMtaCommissionAndPayout, canEditMtaFinancials, downloadMtaFinancialCsv } from '../../lib/mtaPayment';
 import { ProximityCallModal } from './ProximityCallModal';
 import { OrdersCharts } from './OrdersCharts';
+import { SosCenter } from '../sos/SosCenter';
 
 interface OrdersViewProps {
   orders: Order[];
@@ -22,6 +23,7 @@ interface OrdersViewProps {
   onAssignDriver: (orderId: string, driverId: string) => Promise<void>;
   onDeleteOrder: (orderId: string) => Promise<void>;
   onUpdateOrder?: (orderId: string, updates: Partial<Order>) => Promise<Order | null>;
+  sosFocused?: boolean;
 }
 
 const statusConfig: Record<OrderStatus, { label: string; bg: string; text: string; border: string }> = {
@@ -59,7 +61,8 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   onUpdateStatus,
   onAssignDriver,
   onDeleteOrder,
-  onUpdateOrder
+  onUpdateOrder,
+  sosFocused = false
 }) => {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
@@ -299,6 +302,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
 
   return (
     <div className="space-y-6">
+      <SosCenter currentRole={currentRole} focused={sosFocused} />
       {/* Header Controls Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-slate-900/60 p-4 rounded-xl border border-slate-800">
         <div>

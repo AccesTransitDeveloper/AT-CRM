@@ -20,6 +20,7 @@ import { adminPanelClient } from "./server/adminPanelClient.js";
 import { syncEngine } from "./server/syncEngine.js";
 import { registerDriverStorageRoutes } from "./server/driverStorageRoutes.js";
 import { registerSupportRoutes } from "./server/supportRoutes.js";
+import { registerSosRoutes } from "./server/sosRoutes.js";
 
 
 export function createApp() {
@@ -30,6 +31,7 @@ export function createApp() {
   app.use(express.urlencoded({ extended: true }));
   registerDriverStorageRoutes(app);
   registerSupportRoutes(app);
+  registerSosRoutes(app);
 
   // Vercel functions do not run the long-lived polling process from
   // startServer(). Synchronize on read instead, so production never responds

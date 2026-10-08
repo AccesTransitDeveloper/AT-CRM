@@ -25,16 +25,22 @@ import { useEmployeeLocationTracker } from './hooks/useEmployeeLocationTracker';
 import { initialBrokers, sampleSettlements } from '../server/db';
 import { Shield, Sparkles, CheckCircle2, AlertCircle, Camera } from 'lucide-react';
 import { useTranslation } from './lib/i18n';
+import { SosGlobalBanner } from './components/sos/SosGlobalBanner';
 
 export default function App() {
   const { t } = useTranslation();
   // Current user role in CRM
   const [currentRole, setCurrentRole] = useState<UserRole>('admin');
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
-    window.location.pathname === '/support' ? 'support' : 'drivers'
+    window.location.pathname === '/support' ? 'support' : window.location.pathname === '/dispatch/sos' ? 'orders' : 'drivers'
   );
+  const [sosFocused, setSosFocused] = useState(() => window.location.pathname === '/dispatch/sos');
   useEffect(() => {
-    const onPopState = () => setActiveTab(window.location.pathname === '/support' ? 'support' : 'drivers');
+    const onPopState = () => {
+      const path = window.location.pathname;
+      setActiveTab(path === '/support' ? 'support' : path === '/dispatch/sos' ? 'orders' : 'drivers');
+      setSosFocused(path === '/dispatch/sos');
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
@@ -69,6 +75,13 @@ export default function App() {
   };
 
   const activeEmployee = activeEmployeeMap[currentRole] || activeEmployeeMap.admin;
+
+  const openSosCenter = () => {
+    setActiveTab('orders');
+    setSosFocused(true);
+    if (window.location.pathname !== '/dispatch/sos') window.history.pushState({}, '', '/dispatch/sos');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   // Real-time Employee Geolocation & Legal Consent Hook
   const {
@@ -411,10 +424,16 @@ export default function App() {
         activeTab={activeTab}
         onTabChange={(tab) => {
           setActiveTab(tab);
-          if (tab === 'support' && window.location.pathname !== '/support')
+          if (tab === 'support' && window.location.pathname !== '/support') {
             window.history.pushState({}, '', '/support');
-          else if (tab !== 'support' && window.location.pathname === '/support')
+            setSosFocused(false);
+          } else if (tab !== 'support' && window.location.pathname === '/support') {
             window.history.pushState({}, '', '/');
+            setSosFocused(false);
+          } else if (tab !== 'orders' && window.location.pathname === '/dispatch/sos') {
+            window.history.pushState({}, '', '/');
+            setSosFocused(false);
+          }
         }}
         currentRole={currentRole}
         counts={{
@@ -427,6 +446,7 @@ export default function App() {
         }}
       />
 
+      <SosGlobalBanner onOpenCenter={openSosCenter} />
 
       {/* Active Role Notice Bar */}
       <div className="bg-slate-900/40 border-b border-slate-800/70 px-3 sm:px-5 lg:px-7 py-1.5 text-xs text-slate-400">
@@ -488,6 +508,7 @@ export default function App() {
             onUpdateOrder={handleUpdateOrder}
             onAssignDriver={handleAssignDriver}
             onDeleteOrder={handleDeleteOrder}
+            sosFocused={sosFocused}
           />
         )}
 

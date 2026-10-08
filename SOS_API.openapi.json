@@ -1,0 +1,78 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "Accessible Transit SOS API", "version": "1.0.0", "description": "Trusted application-backend integration. Never expose the CRM API key to end-user applications. Deployment of this revision is required."},
+  "servers": [{"url": "https://www.at-crm.net"}],
+  "security": [{"CRMKey": []}],
+  "paths": {
+    "/api/external/sos/trips/{tripId}": {
+      "parameters": [{"$ref": "#/components/parameters/TripId"}],
+      "put": {"summary": "Register authoritative trip contacts before tracking; update assignment from trusted backend", "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["trip"], "properties": {"trip": {"$ref": "#/components/schemas/Trip"}}}}}}, "responses": {"200": {"description": "Trip registered"}, "400": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/external/sos/{userType}/{userId}/alerts": {
+      "parameters": [{"$ref": "#/components/parameters/UserType"}, {"$ref": "#/components/parameters/UserId"}],
+      "post": {"summary": "Raise driver or passenger SOS, with stable delivery ID", "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/CreateSOS"}}}}, "responses": {"201": {"$ref": "#/components/responses/Alert"}, "200": {"$ref": "#/components/responses/Alert"}, "400": {"$ref": "#/components/responses/Error"}, "404": {"$ref": "#/components/responses/Error"}, "409": {"$ref": "#/components/responses/Error"}, "503": {"$ref": "#/components/responses/Error"}}},
+      "get": {"summary": "List SOS raised by this authenticated application user only", "responses": {"200": {"$ref": "#/components/responses/Feed"}}}
+    },
+    "/api/external/sos/{userType}/{userId}/alerts/{alertId}": {
+      "parameters": [{"$ref": "#/components/parameters/UserType"}, {"$ref": "#/components/parameters/UserId"}, {"$ref": "#/components/parameters/AlertId"}],
+      "get": {"summary": "Get own SOS; counterpart cannot read another caller's incident", "responses": {"200": {"$ref": "#/components/responses/Alert"}, "404": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/external/sos/{userType}/{userId}/trips/{tripId}/location": {
+      "parameters": [{"$ref": "#/components/parameters/UserType"}, {"$ref": "#/components/parameters/UserId"}, {"$ref": "#/components/parameters/TripId"}],
+      "post": {"summary": "Send this participant's consented trip GPS; needed in BOTH apps", "requestBody": {"$ref": "#/components/requestBodies/Sample"}, "responses": {"200": {"description": "Sample durably accepted; older fixes do not replace the latest fix"}, "400": {"$ref": "#/components/responses/Error"}, "404": {"$ref": "#/components/responses/Error"}, "409": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/external/sos/{userType}/{userId}/alerts/{alertId}/location": {
+      "parameters": [{"$ref": "#/components/parameters/UserType"}, {"$ref": "#/components/parameters/UserId"}, {"$ref": "#/components/parameters/AlertId"}],
+      "post": {"summary": "Send caller GPS for own SOS; rejected after resolution", "requestBody": {"$ref": "#/components/requestBodies/Sample"}, "responses": {"200": {"description": "Sample accepted"}, "404": {"$ref": "#/components/responses/Error"}, "409": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/sos/alerts": {
+      "get": {"summary": "Dispatcher feed, poll every 2 seconds", "security": [{"StaffCookie": []}, {"CRMKey": []}], "parameters": [{"in": "query", "name": "status", "schema": {"type": "string", "enum": ["active", "all"], "default": "active"}}], "responses": {"200": {"$ref": "#/components/responses/Feed"}, "401": {"$ref": "#/components/responses/Error"}}}
+    },
+    "/api/sos/alerts/{alertId}": {
+      "parameters": [{"$ref": "#/components/parameters/AlertId"}],
+      "get": {"summary": "Dispatcher SOS detail", "security": [{"StaffCookie": []}, {"CRMKey": []}], "responses": {"200": {"$ref": "#/components/responses/Alert"}, "404": {"$ref": "#/components/responses/Error"}}},
+      "patch": {"summary": "Acknowledge/resolve with optimistic concurrency; cookie writes require same origin", "security": [{"StaffCookie": []}, {"CRMKey": []}], "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/UpdateSOS"}}}}, "responses": {"200": {"$ref": "#/components/responses/Alert"}, "400": {"$ref": "#/components/responses/Error"}, "403": {"$ref": "#/components/responses/Error"}, "409": {"$ref": "#/components/responses/Error"}}}
+    }
+  },
+  "components": {
+    "securitySchemes": {"CRMKey": {"type": "apiKey", "in": "header", "name": "x-api-key"}, "StaffCookie": {"type": "apiKey", "in": "cookie", "name": "at_driver_storage"}},
+    "parameters": {
+      "UserType": {"in": "path", "name": "userType", "required": true, "schema": {"type": "string", "enum": ["driver", "passenger"]}},
+      "UserId": {"in": "path", "name": "userId", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 100}},
+      "TripId": {"in": "path", "name": "tripId", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 100}},
+      "AlertId": {"in": "path", "name": "alertId", "required": true, "schema": {"type": "string"}}
+    },
+    "responses": {
+      "Error": {"description": "Validation, authorization, concurrency, or storage error", "content": {"application/json": {"schema": {"type": "object", "required": ["error"], "properties": {"error": {"type": "string"}}}}}},
+      "Alert": {"description": "Persistent SOS and available current positions", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Alert"}}}},
+      "Feed": {"description": "All active incidents; history additionally includes last 200 resolved", "content": {"application/json": {"schema": {"type": "object", "required": ["alerts", "serverTime"], "properties": {"alerts": {"type": "array", "items": {"$ref": "#/components/schemas/Alert"}}, "serverTime": {"type": "string", "format": "date-time"}}}}}}
+    },
+    "requestBodies": {"Sample": {"required": true, "content": {"application/json": {"schema": {"type": "object", "required": ["sampleId", "location"], "properties": {"sampleId": {"$ref": "#/components/schemas/UUID"}, "location": {"$ref": "#/components/schemas/Location"}}}}}}},
+    "schemas": {
+      "UUID": {"type": "string", "format": "uuid", "pattern": "^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-4[a-fA-F0-9]{3}-[89abAB][a-fA-F0-9]{3}-[a-fA-F0-9]{12}$"},
+      "Person": {"type": "object", "required": ["id", "name", "phone"], "properties": {"id": {"type": "string", "maxLength": 100}, "name": {"type": "string", "maxLength": 200}, "phone": {"type": "string", "maxLength": 100}, "email": {"type": "string", "maxLength": 200}, "alternatePhone": {"type": "string", "maxLength": 100}}},
+      "Location": {"type": "object", "required": ["latitude", "longitude", "capturedAt"], "properties": {"latitude": {"type": "number", "minimum": -90, "maximum": 90}, "longitude": {"type": "number", "minimum": -180, "maximum": 180}, "accuracyMeters": {"type": "number", "minimum": 0, "maximum": 100000}, "capturedAt": {"type": "string", "format": "date-time", "description": "Actual fix timestamp, at most 2 minutes in the future; retries retain original timestamp"}}},
+      "Position": {"allOf": [{"$ref": "#/components/schemas/Location"}, {"type": "object", "required": ["receivedAt"], "properties": {"receivedAt": {"type": "string", "format": "date-time"}}}]},
+      "Trip": {"type": "object", "required": ["id", "status", "driver", "passenger", "pickupAddress", "dropoffAddress"], "properties": {
+        "id": {"type": "string", "maxLength": 100}, "tripNumber": {"type": "string", "maxLength": 100}, "status": {"type": "string", "maxLength": 100},
+        "driver": {"$ref": "#/components/schemas/Person"}, "passenger": {"$ref": "#/components/schemas/Person"},
+        "pickupAddress": {"type": "string", "maxLength": 1000}, "dropoffAddress": {"type": "string", "maxLength": 1000},
+        "pickupLocation": {"$ref": "#/components/schemas/Location"}, "dropoffLocation": {"$ref": "#/components/schemas/Location"},
+        "scheduledAt": {"type": "string", "format": "date-time"}, "startedAt": {"type": "string", "format": "date-time"},
+        "fareAmount": {"type": "number", "minimum": 0}, "currency": {"type": "string", "maxLength": 100},
+        "vehicle": {"type": "object", "properties": {"plate": {"type": "string", "maxLength": 200}, "makeModel": {"type": "string", "maxLength": 200}, "type": {"type": "string", "maxLength": 200}, "tlcLicenseNumber": {"type": "string", "maxLength": 200}}},
+        "notes": {"type": "string", "maxLength": 4000}, "details": {"type": "object", "description": "Only dispatcher-relevant data, maximum JSON 16 KB; no credentials/private unrelated data"}
+      }},
+      "CreateSOS": {"type": "object", "required": ["requestId", "tripId"], "properties": {"requestId": {"$ref": "#/components/schemas/UUID"}, "tripId": {"type": "string", "maxLength": 100}, "trip": {"$ref": "#/components/schemas/Trip"}, "reason": {"type": "string", "maxLength": 2000}, "location": {"$ref": "#/components/schemas/Location"}}},
+      "UpdateSOS": {"type": "object", "required": ["status", "expectedRevision", "assignedTo"], "properties": {"status": {"type": "string", "enum": ["acknowledged", "resolved"]}, "expectedRevision": {"type": "integer", "minimum": 1}, "assignedTo": {"type": "string", "minLength": 1, "maxLength": 200}, "dispatcherNote": {"type": "string", "maxLength": 4000}}, "allOf": [{"if": {"properties": {"status": {"const": "resolved"}}}, "then": {"required": ["dispatcherNote"], "properties": {"dispatcherNote": {"minLength": 1}}}}]},
+      "Alert": {"type": "object", "required": ["id", "requestId", "callerType", "callerId", "tripId", "trip", "status", "revision", "reason", "assignedTo", "dispatcherNote", "createdAt", "updatedAt", "acknowledgedAt", "resolvedAt", "locations"], "properties": {
+        "id": {"type": "string"}, "requestId": {"$ref": "#/components/schemas/UUID"}, "callerType": {"type": "string", "enum": ["driver", "passenger"]}, "callerId": {"type": "string"}, "tripId": {"type": "string"}, "trip": {"$ref": "#/components/schemas/Trip"},
+        "reason": {"type": "string"}, "status": {"type": "string", "enum": ["new", "acknowledged", "resolved"]}, "revision": {"type": "integer", "minimum": 1},
+        "assignedTo": {"type": "string"}, "dispatcherNote": {"type": "string"}, "createdAt": {"type": "string", "format": "date-time"}, "updatedAt": {"type": "string", "format": "date-time"},
+        "acknowledgedAt": {"type": ["string", "null"], "format": "date-time"}, "resolvedAt": {"type": ["string", "null"], "format": "date-time"},
+        "locations": {"type": "object", "properties": {"driver": {"$ref": "#/components/schemas/Position"}, "passenger": {"$ref": "#/components/schemas/Position"}}},
+        "locationWarning": {"type": "string", "description": "SOS is durable but initial GPS could not be persisted; retry GPS separately"}
+      }}
+    }
+  }
+}
