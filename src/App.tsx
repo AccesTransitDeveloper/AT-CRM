@@ -32,13 +32,13 @@ export default function App() {
   // Current user role in CRM
   const [currentRole, setCurrentRole] = useState<UserRole>('admin');
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
-    window.location.pathname === '/support' ? 'support' : window.location.pathname === '/dispatch/sos' ? 'orders' : 'drivers'
+    window.location.pathname === '/support' ? 'support' : ['/dispatch', '/dispatch/sos'].includes(window.location.pathname) ? 'orders' : 'drivers'
   );
   const [sosFocused, setSosFocused] = useState(() => window.location.pathname === '/dispatch/sos');
   useEffect(() => {
     const onPopState = () => {
       const path = window.location.pathname;
-      setActiveTab(path === '/support' ? 'support' : path === '/dispatch/sos' ? 'orders' : 'drivers');
+      setActiveTab(path === '/support' ? 'support' : ['/dispatch', '/dispatch/sos'].includes(path) ? 'orders' : 'drivers');
       setSosFocused(path === '/dispatch/sos');
     };
     window.addEventListener('popstate', onPopState);
@@ -81,6 +81,10 @@ export default function App() {
     setSosFocused(true);
     if (window.location.pathname !== '/dispatch/sos') window.history.pushState({}, '', '/dispatch/sos');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const closeSosCenter = () => {
+    setSosFocused(false);
+    if (window.location.pathname !== '/dispatch') window.history.pushState({}, '', '/dispatch');
   };
 
   // Real-time Employee Geolocation & Legal Consent Hook
@@ -424,16 +428,9 @@ export default function App() {
         activeTab={activeTab}
         onTabChange={(tab) => {
           setActiveTab(tab);
-          if (tab === 'support' && window.location.pathname !== '/support') {
-            window.history.pushState({}, '', '/support');
-            setSosFocused(false);
-          } else if (tab !== 'support' && window.location.pathname === '/support') {
-            window.history.pushState({}, '', '/');
-            setSosFocused(false);
-          } else if (tab !== 'orders' && window.location.pathname === '/dispatch/sos') {
-            window.history.pushState({}, '', '/');
-            setSosFocused(false);
-          }
+          setSosFocused(false);
+          const path = tab === 'support' ? '/support' : tab === 'orders' ? '/dispatch' : '/';
+          if (window.location.pathname !== path) window.history.pushState({}, '', path);
         }}
         currentRole={currentRole}
         counts={{
@@ -509,6 +506,8 @@ export default function App() {
             onAssignDriver={handleAssignDriver}
             onDeleteOrder={handleDeleteOrder}
             sosFocused={sosFocused}
+            onOpenSos={openSosCenter}
+            onCloseSos={closeSosCenter}
           />
         )}
 

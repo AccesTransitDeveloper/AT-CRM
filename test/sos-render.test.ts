@@ -18,9 +18,10 @@ test("Russian SOS renders all labels and language selection has an explicit butt
   try {
     const html = renderToStaticMarkup(React.createElement(I18nProvider, null,
       React.createElement(SosMonitorProvider, null,
-        React.createElement(SosCenter, { currentRole: "dispatcher" }))));
+        React.createElement(SosCenter, { currentRole: "dispatcher", onClose: () => {} }))));
     assert.match(html, /[А-Яа-яЁё]/);
     assert.ok(!html.includes("sos."), "No untranslated SOS namespace keys");
+    assert.match(html, /aria-label="Закрыть панель SOS"/);
     const language = renderToStaticMarkup(React.createElement(I18nProvider, null,
       React.createElement(LanguageSwitch)));
     assert.match(language, /aria-expanded="false"/);

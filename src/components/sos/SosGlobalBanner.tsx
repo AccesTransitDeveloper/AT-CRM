@@ -44,7 +44,7 @@ export function SosGlobalBanner({ onOpenCenter }: SosGlobalBannerProps) {
           <button type="button" data-testid="button-enable-sos-audio" onClick={() => void enableAudio(true)} className="sos-focus inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#f2c879]/45 bg-[#f2c879]/10 px-3 text-[11px] font-semibold text-[#f5d89e] hover:bg-[#f2c879]/20">
             {audioBlocked ? <VolumeX size={14} /> : <Volume2 size={14} />} {audioBlocked ? t("sos.audioBlocked") : audioReady ? t("sos.testSound") : t("sos.enableRingtone")}
           </button>
-          {audioReady && newCount > 0 && <button type="button" data-testid="button-snooze-sos" onClick={snooze} className="sos-focus min-h-9 rounded-lg border border-slate-600 px-3 text-[11px] font-medium text-slate-300 hover:bg-slate-800">
+          {audioReady && newCount > 0 && <button type="button" data-testid="button-snooze-sos" onClick={() => { setClock(Date.now()); snooze(); }} className="sos-focus min-h-9 rounded-lg border border-slate-600 px-3 text-[11px] font-medium text-slate-300 hover:bg-slate-800">
             {snoozeUntil > clock ? t("sos.snoozed", { seconds: Math.ceil((snoozeUntil - clock) / 1000) }) : t("sos.snooze30")}
           </button>}
           {isOut && <button type="button" data-testid="button-connect-sos-monitoring" disabled={busy} onClick={() => void connect()} className="sos-focus min-h-9 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 text-[11px] font-semibold text-amber-100 disabled:opacity-50">{busy ? t("sos.connecting") : t("sos.connectMonitoring")}</button>}

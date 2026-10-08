@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from "react";
 import { sosApi, SosApiError } from "../lib/sosApi";
 import type { SosAlert, SosFeed } from "../lib/sosTypes";
+import { SosRingtone } from "../lib/sosRingtone";
 import { useTranslation } from "../lib/i18n";
 
 type ConnectionState = "connecting" | "connected" | "offline" | "error";
@@ -40,7 +41,7 @@ export function SosMonitorProvider({ children }: { children: ReactNode }) {
   const inFlightRef = useRef(false);
   const activeRequestRef = useRef<Promise<void> | null>(null);
   const revisionRef = useRef(new Map<string, SosAlert>());
-  const audioRef = useRef<AudioContext | null>(null);
+  const audioRef = useRef<SosRingtone | null>(null);
   const alertsRef = useRef(alerts);
   const snoozeRef = useRef(snoozeUntil);
   alertsRef.current = alerts;
@@ -174,84 +175,49 @@ export function SosMonitorProvider({ children }: { children: ReactNode }) {
     };
   }, [refresh]);
 
-  const playPattern = useCallback((test = false) => {
-    const context = audioRef.current;
-    if (!context || context.state !== "running") {
-      setAudioReady(false);
-      setAudioBlocked(true);
-      return;
-    }
-    const startAt = context.currentTime + 0.015;
-    const notes = test ? [880, 660] : [880, 660, 880];
-    notes.forEach((frequency, index) => {
-      const start = startAt + index * 0.24;
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.type = "sine";
-      oscillator.frequency.setValueAtTime(frequency, start);
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(0.16, start + 0.025);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.19);
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-      oscillator.start(start);
-      oscillator.stop(start + 0.2);
-    });
-  }, []);
-
   const enableAudio = useCallback(async (test = true) => {
-    try {
-      let context = audioRef.current;
-      if (!context || context.state === "closed") {
-        const AudioContextConstructor = window.AudioContext
-          ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (!AudioContextConstructor) throw new Error("Web Audio is not available in this browser.");
-        context = new AudioContextConstructor();
-        audioRef.current = context;
-        const created = context;
-        context.addEventListener("statechange", () => {
-          if (audioRef.current !== created) return;
-          const running = created.state === "running";
-          setAudioReady(Boolean(running));
-          setAudioBlocked(!running);
-        });
-      }
-      let timeout: ReturnType<typeof setTimeout> | undefined;
-      try {
-        await Promise.race([
-          context.resume(),
-          new Promise<never>((_, reject) => {
-            timeout = setTimeout(() => reject(new Error("Browser audio unlock timed out")), 4000);
-          })
-        ]);
-      } finally {
-        if (timeout) clearTimeout(timeout);
-      }
-      if (context.state !== "running") throw new Error("Browser audio remains suspended.");
+    if (!audioRef.current) {
+      audioRef.current = new SosRingtone(
+        `${import.meta.env.BASE_URL}audio/sos-alarm-236420.mp3`,
+        () => { setAudioReady(false); setAudioBlocked(true); }
+      );
+    }
+    const loop = alertsRef.current.some(alert => alert.status === "new")
+      && Date.now() >= snoozeRef.current;
+    // Preview the actual MP3, including when enabling before the first alert.
+    const played = await audioRef.current.play(loop);
+    if (played) {
       setAudioReady(true);
       setAudioBlocked(false);
-      if (test) playPattern(true);
-    } catch {
-      setAudioReady(false);
-      setAudioBlocked(true);
+      if (!loop && !test) audioRef.current.stop();
     }
-  }, [playPattern]);
+  }, []);
 
-  const snooze = useCallback(() => setSnoozeUntil(Date.now() + 30_000), []);
+  const snooze = useCallback(() => {
+    audioRef.current?.stop();
+    setSnoozeUntil(Date.now() + 30_000);
+  }, []);
   const newCount = alerts.filter(alert => alert.status === "new").length;
 
   useEffect(() => {
-    if (!audioReady || newCount === 0) return;
-    if (Date.now() >= snoozeUntil) playPattern(false);
-    const timer = window.setInterval(() => {
-      if (Date.now() >= snoozeRef.current && alertsRef.current.some(alert => alert.status === "new")) {
-        playPattern(false);
-      }
-    }, 2800);
-    return () => window.clearInterval(timer);
-  }, [audioReady, newCount, playPattern, snoozeUntil]);
+    const ringtone = audioRef.current;
+    if (!ringtone) return;
+    if (!audioReady || newCount === 0) {
+      if (ringtone.audio.loop) ringtone.stop();
+      return;
+    }
+    const remaining = snoozeUntil - Date.now();
+    if (remaining > 0) {
+      ringtone.stop();
+      const timer = window.setTimeout(() => {
+        if (alertsRef.current.some(alert => alert.status === "new")) void ringtone.play(true);
+      }, remaining);
+      return () => window.clearTimeout(timer);
+    }
+    void ringtone.play(true);
+  }, [audioReady, newCount, snoozeUntil]);
 
-  useEffect(() => () => { void audioRef.current?.close(); }, []);
+  useEffect(() => () => { audioRef.current?.destroy(); audioRef.current = null; }, []);
 
   const value = useMemo(() => ({
     alerts, connection, error: errorState ? t(errorState.key, errorState.params) : null, lastSuccess, busy, refresh, connect, applyAlert,

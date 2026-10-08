@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowUpRight, Bell, Check, ChevronRight, Clock3, MapPin, Phone, Radio, RefreshCw, ShieldAlert, Siren, UserRound, Volume2 } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Bell, Check, ChevronRight, Clock3, MapPin, Phone, Radio, RefreshCw, ShieldAlert, Siren, UserRound, Volume2, X } from "lucide-react";
 import { sosApi, SosApiError } from "../../lib/sosApi";
 import type { SosAlert, SosFeed, SosLocation, SosPosition } from "../../lib/sosTypes";
 import type { UserRole } from "../../types";
@@ -9,6 +9,7 @@ import { useTranslation } from "../../lib/i18n";
 interface SosCenterProps {
   currentRole: UserRole;
   focused?: boolean;
+  onClose?: () => void;
 }
 
 const roleTranslation: Record<UserRole, string> = {
@@ -230,7 +231,7 @@ function Snapshot({ label, value }: { label: string; value: string }) {
   return <div className="min-w-0 rounded-lg bg-slate-950/30 p-2.5"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">{label}</p><p className="mt-1 break-words text-[10px] leading-relaxed text-slate-200">{value}</p></div>;
 }
 
-export function SosCenter({ currentRole, focused = false }: SosCenterProps) {
+export function SosCenter({ currentRole, focused = false, onClose }: SosCenterProps) {
   const { alerts, connection, error, lastSuccess, refresh, applyAlert, audioReady, enableAudio, authRequired } = useSosMonitor();
   const { t, language } = useTranslation();
   const [view, setView] = useState<"active" | "history">("active");
@@ -342,6 +343,11 @@ export function SosCenter({ currentRole, focused = false }: SosCenterProps) {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {onClose && <button type="button" onClick={onClose}
+          aria-label={t("sos.closePanel")} title={t("sos.closePanel")}
+          className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-600 px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700">
+          <X size={16} />{t("sos.closePanel")}
+        </button>}
         <button data-testid="button-test-sos-sound-center" type="button" onClick={() => void enableAudio(true)} className="sos-focus inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-[#f2c879]/40 px-2.5 text-[10px] font-semibold text-[#f2c879] hover:bg-[#f2c879]/10"><Volume2 size={13} />{audioReady ? t("sos.testSound") : t("sos.enableTestRingtone")}</button>
         <button data-testid="button-refresh-sos-center" type="button" onClick={() => void handleRefresh()} disabled={refreshing} className="sos-focus inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-600 px-2.5 text-[10px] text-slate-300 hover:bg-slate-800 disabled:opacity-50"><RefreshCw size={12} className={refreshing ? "animate-spin" : ""} />{t("sos.refresh")}</button>
         <span className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[10px] ${connection === "connected" ? "border-emerald-400/20 bg-emerald-400/[.06] text-emerald-200" : "border-amber-300/25 bg-amber-300/[.06] text-amber-100"}`}>

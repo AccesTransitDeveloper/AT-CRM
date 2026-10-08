@@ -245,6 +245,7 @@ export const ru: TranslationKey = {
     connectMonitoring: "Подключить мониторинг",
     connecting: "Подключение…",
     openCenter: "Открыть центр SOS",
+    closePanel: "Закрыть панель SOS",
     alarmUnarmed: "Сигнал не активирован — звук браузера не разрешён. Включите и проверьте сигнал нажатием.",
     responseDesk: "Центр реагирования",
     callerLiveHandoff: "Обращения · геопозиции · передача диспетчеру",

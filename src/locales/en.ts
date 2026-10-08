@@ -243,6 +243,7 @@ export const en = {
     connectMonitoring: "Connect monitoring",
     connecting: "Connecting…",
     openCenter: "Open SOS center",
+    closePanel: "Close SOS panel",
     alarmUnarmed: "Alarm unarmed — browser audio is not unlocked. Enable and test ringtone from a user gesture.",
     responseDesk: "Emergency response desk",
     callerLiveHandoff: "Caller reports · live positions · dispatcher handoff",

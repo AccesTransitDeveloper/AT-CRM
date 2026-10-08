@@ -5,13 +5,14 @@ import {
   XCircle, AlertCircle, Building2, User, Phone, MapPin, DollarSign, 
   Sparkles, ArrowRight, ShieldCheck, ChevronRight, UserCheck, Bot,
   Download, FileSpreadsheet, Check, PhoneCall, PhoneOff, PhoneForwarded, Radio, Send,
-  Lock, Edit3, Save, Calculator
+  Lock, Edit3, Save, Calculator, Siren
 } from 'lucide-react';
 import { downloadTlcCsv, TLC_BASE_NUMBER } from '../../lib/tlcExport';
 import { calculateMtaPaymentBreakdown, canViewMtaCommissionAndPayout, canEditMtaFinancials, downloadMtaFinancialCsv } from '../../lib/mtaPayment';
 import { ProximityCallModal } from './ProximityCallModal';
 import { OrdersCharts } from './OrdersCharts';
 import { SosCenter } from '../sos/SosCenter';
+import { useTranslation } from '../../lib/i18n';
 
 interface OrdersViewProps {
   orders: Order[];
@@ -24,6 +25,8 @@ interface OrdersViewProps {
   onDeleteOrder: (orderId: string) => Promise<void>;
   onUpdateOrder?: (orderId: string, updates: Partial<Order>) => Promise<Order | null>;
   sosFocused?: boolean;
+  onOpenSos?: () => void;
+  onCloseSos?: () => void;
 }
 
 const statusConfig: Record<OrderStatus, { label: string; bg: string; text: string; border: string }> = {
@@ -62,8 +65,11 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
   onAssignDriver,
   onDeleteOrder,
   onUpdateOrder,
-  sosFocused = false
+  sosFocused = false,
+  onOpenSos,
+  onCloseSos
 }) => {
+  const { t } = useTranslation();
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [sourceFilter, setSourceFilter] = useState<string>('all');
@@ -302,7 +308,13 @@ export const OrdersView: React.FC<OrdersViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <SosCenter currentRole={currentRole} focused={sosFocused} />
+      {!sosFocused && <button type="button" onClick={onOpenSos}
+        className="inline-flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-sm font-semibold text-rose-300 hover:bg-rose-500/20">
+        <Siren size={16} />{t('sos.openCenter')}
+      </button>}
+      <div hidden={!sosFocused}>
+        <SosCenter currentRole={currentRole} focused={sosFocused} onClose={onCloseSos} />
+      </div>
       {/* Header Controls Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 bg-slate-900/60 p-4 rounded-xl border border-slate-800">
         <div>
