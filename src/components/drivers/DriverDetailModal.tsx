@@ -402,17 +402,6 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
               <div className="text-[11px] text-slate-400 mt-0.5">Выплаты на руки за {timeRange === 'today' ? 'сегодня' : timeRange === '7d' ? '7 дн.' : timeRange === '30d' ? '30 дн.' : 'период'}</div>
             </div>
 
-            <div className="bg-slate-800/80 p-3.5 rounded-xl border border-slate-700/80">
-              <div className="text-xs text-slate-400 font-medium mb-1">Комиссия AT (Gross Rev)</div>
-              <div className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                ${financials ? financials.totalAtCommission.toLocaleString('en-US', { minimumFractionDigits: 2 }) : (driver.totalTrips * 6.5).toFixed(2)}
-              </div>
-              <div className="text-[11px] text-emerald-400 mt-0.5">
-                {financials && financials.atCommissionBroker15Pct > 0 
-                  ? `$${financials.atCommissionBroker15Pct.toFixed(0)} с MTA 15%`
-                  : '15% стандартная ставка'}
-              </div>
-            </div>
 
             <div className="bg-slate-800/80 p-3.5 rounded-xl border border-slate-700/80">
               <div className="text-xs text-slate-400 font-medium mb-1">Рейтинг водителя</div>
@@ -726,25 +715,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                   </div>
                 </div>
 
-                <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
-                  <div className="text-xs text-gray-500 font-medium mb-1">Заработок AT (Комиссия)</div>
-                  <div className="text-2xl font-black text-gray-900">
-                    ${financials?.totalAtCommission.toLocaleString('en-US', { minimumFractionDigits: 2 }) || '0.00'}
-                  </div>
-                  <div className="text-xs text-emerald-600 mt-1">
-                    Стандартная: ${financials?.atCommissionStandard.toFixed(2) || '0.00'}
-                  </div>
-                </div>
 
-                <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
-                  <div className="text-xs text-gray-500 font-medium mb-1">MTA Brokerage (15% Margin)</div>
-                  <div className="text-2xl font-black text-indigo-600">
-                    ${financials?.atCommissionBroker15Pct.toLocaleString('en-US', { minimumFractionDigits: 2 }) || '0.00'}
-                  </div>
-                  <div className="text-xs text-gray-500 mt-1">
-                    TripLink & MyLe Paratransit
-                  </div>
-                </div>
 
                 <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-xs">
                   <div className="text-xs text-gray-500 font-medium mb-1">Средний чек за поездку</div>
@@ -770,7 +741,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                       <span className="text-xs font-bold text-emerald-700">{financials?.channelsBreakdown.app.pct || 0}%</span>
                     </div>
                     <div className="text-lg font-bold text-gray-900">${financials?.channelsBreakdown.app.fare.toFixed(2) || '0.00'}</div>
-                    <div className="text-xs text-gray-500">Комиссия AT: ${financials?.channelsBreakdown.app.commission.toFixed(2) || '0.00'} ({financials?.channelsBreakdown.app.count || 0} поездок)</div>
+                    <div className="text-xs text-gray-500">{financials?.channelsBreakdown.app.count || 0} поездок</div>
                   </div>
 
                   <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
@@ -779,7 +750,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                       <span className="text-xs font-bold text-indigo-700">{financials?.channelsBreakdown.atAi.pct || 0}%</span>
                     </div>
                     <div className="text-lg font-bold text-gray-900">${financials?.channelsBreakdown.atAi.fare.toFixed(2) || '0.00'}</div>
-                    <div className="text-xs text-gray-500">Комиссия AT: ${financials?.channelsBreakdown.atAi.commission.toFixed(2) || '0.00'} ({financials?.channelsBreakdown.atAi.count || 0} поездок)</div>
+                    <div className="text-xs text-gray-500">{financials?.channelsBreakdown.atAi.count || 0} поездок</div>
                   </div>
 
                   <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200">
@@ -788,7 +759,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                       <span className="text-xs font-bold text-blue-700">{financials?.channelsBreakdown.broker.pct || 0}%</span>
                     </div>
                     <div className="text-lg font-bold text-gray-900">${financials?.channelsBreakdown.broker.fare.toFixed(2) || '0.00'}</div>
-                    <div className="text-xs text-gray-500">Комиссия AT (15%): ${financials?.channelsBreakdown.broker.commission.toFixed(2) || '0.00'} ({financials?.channelsBreakdown.broker.count || 0} поездок)</div>
+                    <div className="text-xs text-gray-500">{financials?.channelsBreakdown.broker.count || 0} поездок</div>
                   </div>
                 </div>
               </div>
@@ -798,7 +769,7 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                 <div className="flex items-center justify-between mb-4">
                   <h4 className="text-sm font-bold text-gray-900 flex items-center gap-2">
                     <TrendingUp className="w-4 h-4 text-emerald-600" />
-                    Динамика заработка водителя и комиссии AT за период
+                    Динамика заработка водителя за период
                   </h4>
                   <span className="text-xs text-gray-500">USD ($)</span>
                 </div>
@@ -826,7 +797,6 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                         />
                         <Legend verticalAlign="top" height={36} iconType="circle" />
                         <Area type="monotone" dataKey="driverEarnings" name="Выплата водителю (Net)" stroke="#10b981" strokeWidth={2.5} fillOpacity={1} fill="url(#colorDriver)" />
-                        <Area type="monotone" dataKey="atCommission" name="Комиссия AT" stroke="#6366f1" strokeWidth={2.5} fillOpacity={1} fill="url(#colorAt)" />
                       </AreaChart>
                     </ResponsiveContainer>
                   ) : (
@@ -1043,7 +1013,6 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                         <th className="py-2.5 px-3">Пассажир</th>
                         <th className="py-2.5 px-3">Маршрут (Pickup → Dropoff)</th>
                         <th className="py-2.5 px-3">Сумма</th>
-                        <th className="py-2.5 px-3">Комиссия AT</th>
                         <th className="py-2.5 px-3">Выплата</th>
                         <th className="py-2.5 px-3">Статус</th>
                       </tr>
@@ -1066,7 +1035,6 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                               <span className="font-semibold">{o.pickupNeighborhood}</span> → {o.dropoffNeighborhood}
                             </td>
                             <td className="py-2.5 px-3 font-bold text-gray-900">${o.fareAmount.toFixed(2)}</td>
-                            <td className="py-2.5 px-3 text-indigo-700 font-semibold">${o.atCommissionAmount.toFixed(2)}</td>
                             <td className="py-2.5 px-3 text-emerald-700 font-bold">${o.driverPayout.toFixed(2)}</td>
                             <td className="py-2.5 px-3">
                               {o.status === 'completed' ? (

@@ -61,7 +61,7 @@ export const ReferralShareModal: React.FC<ReferralShareModalProps> = ({
   // Default templates as specified
   const defaultPassengerText = `Привет! Пользуюсь Accessible Transit в Нью-Йорке — инклюзивные и стандартные поездки по отличным ценам. Держи скидку на первую поездку по моему промокоду: ${currentCode} или переходи по ссылке: ${currentUrl}`;
   
-  const defaultDriverText = `Привет, коллега! Подключайся к парку Accessible Transit: комиссия всего 15% (против 25-30% у Uber/Lyft), постоянные заказы от MTA и госпиталей Квинса. Регистрируйся по моей ссылке: ${currentUrl} (промокод ${currentCode})`;
+  const defaultDriverText = `Привет, коллега! Подключайся к парку Accessible Transit: заказы от MTA и госпиталей Квинса. Регистрируйся по моей ссылке: ${currentUrl} (промокод ${currentCode})`;
 
   const [messageText, setMessageText] = useState(defaultPassengerText);
 
@@ -93,7 +93,7 @@ export const ReferralShareModal: React.FC<ReferralShareModalProps> = ({
   
   const emailSubject = shareType === 'passenger' 
     ? `${driverName} приглашает тебя в Accessible Transit (Скидка на 1-ю поездку)`
-    : `${driverName} приглашает в парк водителей Accessible Transit (Комиссия 15%)`;
+    : `${driverName} приглашает в парк водителей Accessible Transit`;
   const mailtoUrl = `mailto:?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(messageText)}`;
 
   // Download QR Code helper
@@ -206,7 +206,7 @@ export const ReferralShareModal: React.FC<ReferralShareModalProps> = ({
               <Car className="w-4 h-4" />
               <span>Водительский реферал (TLC)</span>
               <span className="text-[10px] py-0.5 px-2 rounded-full bg-white/20 text-white font-mono">
-                Комиссия 15%
+                Заказы MTA
               </span>
             </button>
           </div>
@@ -398,7 +398,7 @@ export const ReferralShareModal: React.FC<ReferralShareModalProps> = ({
                         <div className="text-sm font-black text-white tracking-tight">ACCESSIBLE TRANSIT</div>
                         <div className="text-[10px] text-sky-300 font-medium">NYC TLC Queens WAV Fleet</div>
                         <div className="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300 text-[10px] font-bold border border-emerald-500/30">
-                          {shareType === 'passenger' ? '🎁 Скидка $10 на первую поездку' : '⭐ Комиссия всего 15%'}
+                          {shareType === 'passenger' ? '🎁 Скидка $10 на первую поездку' : '⭐ Заказы MTA'}
                         </div>
                       </div>
                     </div>
@@ -412,12 +412,12 @@ export const ReferralShareModal: React.FC<ReferralShareModalProps> = ({
                     <div className="text-xs font-bold text-white leading-snug">
                       {shareType === 'passenger' 
                         ? `${driverName} приглашает тебя в Accessible Transit`
-                        : `Присоединяйся к команде водителей Accessible Transit (Комиссия 15%)`}
+                        : `Присоединяйся к команде водителей Accessible Transit`}
                     </div>
                     <div className="text-[11px] text-slate-400 line-clamp-2 leading-relaxed">
                       {shareType === 'passenger'
                         ? 'Комфортное инклюзивное такси по всему Квинсу и Нью-Йорку на автомобилях с пандусами (WAV) и гибридах. Получи скидку на первый заказ!'
-                        : 'Гарантированная низкая комиссия 15% и постоянный поток заказов от MTA Paratransit и госпиталей Queens.'}
+                        : 'Заказы от MTA Paratransit и госпиталей Queens.'}
                     </div>
 
                     <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-[10px] text-slate-400">

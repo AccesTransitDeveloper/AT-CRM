@@ -194,7 +194,7 @@ export const AppFunnelTab: React.FC<AppFunnelTabProps> = ({
           </div>
           <div className="p-3 bg-slate-800/40 rounded-xl border border-slate-700/50">
             <strong className="text-slate-200 block mb-1">Driver TLC Apps (iOS & Android):</strong>
-            Driver onboarding requires 5 mandatory TLC documents (TLC FHV license, DMV license, Insurance FH1, Registration, Vehicle Inspection). 15% flat commission policy drives strong D30 retention (~38%).
+            Driver onboarding requires 5 mandatory TLC documents (TLC FHV license, DMV license, Insurance FH1, Registration, Vehicle Inspection).
           </div>
         </div>
       </div>

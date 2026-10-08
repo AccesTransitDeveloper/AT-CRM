@@ -342,13 +342,6 @@ export const MarketingView: React.FC<MarketingViewProps> = ({ currentRole }) => 
             </div>
           </div>
 
-          <div className="bg-slate-800/60 rounded-xl p-3 border border-slate-700/40">
-            <div className="text-[11px] text-slate-400 font-medium">Комиссия AT 15% (Брокеры)</div>
-            <div className="text-base sm:text-lg font-bold text-amber-300 mt-0.5">
-              ${(analyticsData?.metricsSnapshot?.brokerCommission15PctTotal ?? 372).toLocaleString()}
-            </div>
-            <div className="text-[10px] text-slate-300 mt-0.5">TripLink & MyLe MTA</div>
-          </div>
 
           <div className="bg-slate-800/60 rounded-xl p-3 border border-slate-700/40">
             <div className="text-[11px] text-slate-400 font-medium">Активных промо-кампаний</div>
@@ -608,7 +601,6 @@ export const MarketingView: React.FC<MarketingViewProps> = ({ currentRole }) => 
                   </div>
                   <div className="flex justify-between text-[11px] text-slate-400">
                     <span>Выручка: <b className="text-white">${(analyticsData.channelShare?.broker?.revenue ?? 0).toLocaleString()}</b></span>
-                    <span>AT 15%: <b className="text-amber-300">${((analyticsData.channelShare?.broker?.revenue ?? 0) * 0.15).toFixed(2)}</b></span>
                   </div>
                 </div>
 
@@ -689,7 +681,7 @@ export const MarketingView: React.FC<MarketingViewProps> = ({ currentRole }) => 
                           <div
                             style={{ width: `${brokerW}%` }}
                             className="bg-amber-500 hover:bg-amber-400 transition-all"
-                            title={`Broker (15% AT): $${week.broker}`}
+                            title={`Broker: $${week.broker}`}
                           />
                         </div>
                         <div className="flex justify-between text-[10px] text-slate-400">

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Broker, Order, BrokerConfirmationStatus, UserRole } from '../../types';
 import { Building2, Plus, ExternalLink, Phone, Mail, DollarSign, CheckCircle2, Clock, Car, ChevronRight, XCircle, PhoneCall, PhoneOff, Edit3, Save, Lock } from 'lucide-react';
-import { calculateMtaPaymentBreakdown, canViewMtaCommissionAndPayout } from '../../lib/mtaPayment';
+import { calculateMtaPaymentBreakdown } from '../../lib/mtaPayment';
 
 interface BrokersViewProps {
   brokers: Broker[];
@@ -38,7 +38,6 @@ export const BrokersView: React.FC<BrokersViewProps> = ({
     notes: ''
   });
 
-  const showCommission = canViewMtaCommissionAndPayout(currentRole);
 
   const brokerOrders = orders.filter(o => 
     o.type === 'mta_broker' && 
@@ -94,9 +93,6 @@ export const BrokersView: React.FC<BrokersViewProps> = ({
         <div>
           <div className="flex items-center space-x-2">
             <h2 className="text-xl font-bold text-white tracking-tight">MTA Paratransit Brokerage Channels</h2>
-            <span className="px-2 py-0.5 text-xs bg-amber-500/20 text-amber-400 rounded-full font-medium border border-amber-500/30">
-              15% AT Commission Rate
-            </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5">
             Partner integrations with TripLink, MyLe, MetroCare & Queens medical transit dispatch • Configurable Default Copay
@@ -138,9 +134,6 @@ export const BrokersView: React.FC<BrokersViewProps> = ({
                   <Building2 className="w-5 h-5" />
                 </div>
                 <div className="flex flex-col items-end gap-1">
-                  <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    15% Margin Active
-                  </span>
                   <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
                     Default Copay: ${currentCopay.toFixed(2)}
                   </span>
@@ -269,15 +262,13 @@ export const BrokersView: React.FC<BrokersViewProps> = ({
                   <th className="px-3 py-3 text-white bg-slate-800/40">1. Rate</th>
                   <th className="px-3 py-3 text-amber-300 bg-amber-500/5">2. Copay</th>
                   <th className="px-3 py-3 text-sky-300 bg-sky-500/5">3. Total Fare</th>
-                  <th className="px-3 py-3 text-emerald-300 bg-emerald-500/5">4. AT (15%)</th>
-                  <th className="px-3 py-3 text-indigo-300 bg-indigo-500/5">5. Driver Payout</th>
                   <th className="px-3 py-3 text-right">Update Stage</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {brokerOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={11} className="text-center py-10 text-slate-500">
+                    <td colSpan={9} className="text-center py-10 text-slate-500">
                       No MTA paratransit orders assigned to {selectedBroker.name} currently.
                     </td>
                   </tr>
@@ -349,21 +340,7 @@ export const BrokersView: React.FC<BrokersViewProps> = ({
                           ${breakdown.totalFare.toFixed(2)}
                         </td>
                         {/* 4. AT Comm (15%) */}
-                        <td className="px-3 py-3 font-bold text-emerald-400 bg-emerald-500/5">
-                          {showCommission ? `+$${breakdown.atCommission15Pct.toFixed(2)}` : (
-                            <span className="text-slate-500 font-sans text-[10px] flex items-center gap-0.5">
-                              <Lock className="w-2.5 h-2.5" /> Restricted
-                            </span>
-                          )}
-                        </td>
                         {/* 5. Driver Payout */}
-                        <td className="px-3 py-3 font-bold text-indigo-300 bg-indigo-500/5">
-                          {showCommission ? `$${breakdown.driverPayout.toFixed(2)}` : (
-                            <span className="text-slate-500 font-sans text-[10px] flex items-center gap-0.5">
-                              <Lock className="w-2.5 h-2.5" /> Restricted
-                            </span>
-                          )}
-                        </td>
                         <td className="px-3 py-3 text-right font-sans">
                           <div className="flex items-center justify-end gap-1">
                             <button
@@ -443,15 +420,6 @@ export const BrokersView: React.FC<BrokersViewProps> = ({
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-slate-400 font-medium block mb-1">AT Commission Rate</label>
-                  <input
-                    type="text"
-                    disabled
-                    value="15% Fixed"
-                    className="w-full p-2 bg-slate-800/50 text-emerald-400 font-bold rounded-lg border border-slate-700"
-                  />
-                </div>
                 <div>
                   <label className="text-slate-400 font-medium block mb-1">Contact Person</label>
                   <input

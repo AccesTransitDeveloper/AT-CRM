@@ -224,7 +224,7 @@ export const ReferralProgramDashboard: React.FC<ReferralProgramDashboardProps> =
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-1">
-                Управление вирусным ростом, QR-кодами водителей, автоматическими скидками на комиссию 3% и бесплатными поездками
+                Управление приглашениями, QR-кодами водителей и бесплатными поездками
               </p>
             </div>
           </div>
@@ -301,21 +301,7 @@ export const ReferralProgramDashboard: React.FC<ReferralProgramDashboardProps> =
             <div className="text-[10px] text-emerald-400 mt-0.5">{stats?.conversionRateInstallToActivePct || 70}% совершили поездку</div>
           </div>
 
-          <div className="bg-slate-800/70 p-3.5 rounded-xl border border-slate-700/60">
-            <div className="text-xs text-slate-400 font-medium">Водители со скидкой 3%</div>
-            <div className="text-xl sm:text-2xl font-black text-amber-400 mt-1">
-              {stats?.activeDriverDiscountsCount || 3}
-            </div>
-            <div className="text-[10px] text-slate-400 mt-0.5">ставка 12% вместо 15%</div>
-          </div>
 
-          <div className="bg-slate-800/70 p-3.5 rounded-xl border border-slate-700/60">
-            <div className="text-xs text-slate-400 font-medium">Экономия водителей</div>
-            <div className="text-xl sm:text-2xl font-black text-white mt-1">
-              ${stats?.totalCommissionSavingsGranted?.toFixed(2) || '245.50'}
-            </div>
-            <div className="text-[10px] text-emerald-400 mt-0.5">поощрение активности</div>
-          </div>
 
           <div className="bg-slate-800/70 p-3.5 rounded-xl border border-slate-700/60">
             <div className="text-xs text-slate-400 font-medium">Бесплатные поездки</div>
@@ -404,7 +390,7 @@ export const ReferralProgramDashboard: React.FC<ReferralProgramDashboardProps> =
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-gray-900">Топ водителей → Пассажиры</h3>
-                    <p className="text-[11px] text-gray-500">Цель: 10 активных для скидки 3%</p>
+                    <p className="text-[11px] text-gray-500">Цель: 10 активных для награды</p>
                   </div>
                 </div>
               </div>
@@ -442,7 +428,7 @@ export const ReferralProgramDashboard: React.FC<ReferralProgramDashboardProps> =
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-gray-900">Топ водителей → Водители</h3>
-                    <p className="text-[11px] text-gray-500">Цель: 5 коллег для скидки 3%</p>
+                    <p className="text-[11px] text-gray-500">Цель: 5 коллег для награды</p>
                   </div>
                 </div>
               </div>
@@ -464,7 +450,7 @@ export const ReferralProgramDashboard: React.FC<ReferralProgramDashboardProps> =
 
                     <div className="text-right">
                       <div className="text-xs font-bold text-amber-800 font-mono">{item.activeCount} активных</div>
-                      <div className="text-[10px] text-emerald-600 font-semibold">{item.rewardsEarned} наград (3%)</div>
+                      <div className="text-[10px] text-emerald-600 font-semibold">{item.rewardsEarned} наград</div>
                     </div>
                   </div>
                 ))}
@@ -763,7 +749,7 @@ export const ReferralProgramDashboard: React.FC<ReferralProgramDashboardProps> =
         <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">
           <h3 className="text-base font-bold text-gray-900 mb-1">Параметры и пороги реферальной программы</h3>
           <p className="text-xs text-gray-500 mb-6">
-            Настройка автоматических порогов 5/10/5 для скидок на комиссию AT и бесплатных поездок
+            Настройка автоматических порогов 5/10/5 для реферальных наград и бесплатных поездок
           </p>
 
           <form onSubmit={handleSaveSettings} className="space-y-6 max-w-2xl">
@@ -794,18 +780,6 @@ export const ReferralProgramDashboard: React.FC<ReferralProgramDashboardProps> =
                 <p className="text-[11px] text-gray-500 mt-1">По умолчанию: 5 активных водителей</p>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Размер скидки на комиссию (%)
-                </label>
-                <input
-                  type="number"
-                  value={settings.driverCommissionDiscountPercent}
-                  onChange={e => setSettings({ ...settings, driverCommissionDiscountPercent: parseInt(e.target.value) || 3 })}
-                  className="w-full text-xs bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-gray-900"
-                />
-                <p className="text-[11px] text-gray-500 mt-1">3% (снижение ставки с 15% до 12%)</p>
-              </div>
 
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">

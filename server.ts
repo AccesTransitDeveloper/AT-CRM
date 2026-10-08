@@ -21,6 +21,10 @@ import { syncEngine } from "./server/syncEngine.js";
 import { registerDriverStorageRoutes } from "./server/driverStorageRoutes.js";
 import { registerSupportRoutes } from "./server/supportRoutes.js";
 import { registerSosRoutes } from "./server/sosRoutes.js";
+import { requireDriverAccess } from "./server/driverStorageAuth.js";
+import { restrictFinancialResponses, operationalResponse } from "./server/financialVisibility.js";
+import { registerMtaRoutes } from "./server/mtaRoutes.js";
+import { registerSosRetentionRoutes } from "./server/sosRetentionRoutes.js";
 
 
 export function createApp() {
@@ -29,9 +33,19 @@ export function createApp() {
   // JSON & URL-Encoded Form body parsing for Webhooks (Twilio & CRM)
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
+  app.use("/api", restrictFinancialResponses);
+  // Use the existing signed staff session, not a role supplied by the browser.
+  // This is staff authentication; employee-specific finance permissions are
+  // deliberately not inferred from the CRM's demo role switch.
+  app.use("/api/finance", (req, res, next) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    requireDriverAccess(req, res, next);
+  });
   registerDriverStorageRoutes(app);
   registerSupportRoutes(app);
   registerSosRoutes(app);
+  registerMtaRoutes(app);
+  registerSosRetentionRoutes(app);
 
   // Vercel functions do not run the long-lived polling process from
   // startServer(). Synchronize on read instead, so production never responds
@@ -251,9 +265,9 @@ export function createApp() {
     }
   });
 
-  // ========================================================
+  // --------------------------------------------------------
   // MTA PROXIMITY CALLING & TWILIO IVR & TELEGRAM ALERTS API
-  // ========================================================
+  // --------------------------------------------------------
 
   // 1. Get proximity calling settings
   app.get("/api/proximity-calls/settings", (req, res) => {
@@ -418,18 +432,21 @@ export function createApp() {
     res.json(updated);
   });
 
-  app.get("/api/finance/overview", (req, res) => {
+  app.get("/api/finance/overview", async (req, res) => {
+    if (!await synchronizeLiveData(res, { drivers: true, orders: true })) return;
+    res.setHeader("Cache-Control", "private, no-store");
     const stats = db.getStats();
     const settlements = db.getSettlements();
     res.json({
       metrics: stats,
-      settlements
+      settlements,
+      orders: db.getOrders()
     });
   });
 
-  // =========================================================================
+  // -------------------------------------------------------------------------
   // MARKETING & MARKET INTELLIGENCE API
-  // =========================================================================
+  // -------------------------------------------------------------------------
 
   // 1. Analytics & Heatmap data
   app.get("/api/marketing/analytics", (req, res) => {
@@ -566,9 +583,9 @@ export function createApp() {
     res.json(updated);
   });
 
-  // ==========================================
+  // ------------------------------------------
   // COMPLIANCE & DOCUMENTS API
-  // ==========================================
+  // ------------------------------------------
 
   // 1. Get compliance documents (with filters: driverId, status, expiryStatus, docType, search)
   app.get("/api/compliance/documents", (req, res) => {
@@ -691,9 +708,9 @@ export function createApp() {
     }
   });
 
-  // ==========================================
+  // ------------------------------------------
   // APP ANALYTICS & MONITORING API (4 Mobile Apps)
-  // ==========================================
+  // ------------------------------------------
 
   // 1. Get apps metadata
   app.get("/api/analytics/metadata", (req, res) => {
@@ -836,7 +853,7 @@ export function createApp() {
   });
 
 
-  // ==================== REFERRAL PROGRAM API ====================
+  // -------------------- REFERRAL PROGRAM API --------------------
   app.get("/api/referrals/settings", (req, res) => {
     res.json(db.getReferralSettings());
   });
@@ -894,6 +911,10 @@ export function createApp() {
   });
 
   app.get("/api/referrals/commission-logs", (req, res) => {
+    res.json([]);
+  });
+
+  app.get("/api/finance/referrals/commission-logs", (req, res) => {
     const { driverId } = req.query as Record<string, string>;
     res.json(db.getCommissionLogs(driverId));
   });
@@ -990,9 +1011,9 @@ export function createApp() {
     });
   });
 
-  // =========================================================================
+  // -------------------------------------------------------------------------
   // CLONE ADMIN PANEL REST API INTEGRATION LAYER
-  // =========================================================================
+  // -------------------------------------------------------------------------
 
   // 1. Get connection & auth health status
   app.get("/api/integration/status", (req, res) => {
@@ -1115,9 +1136,9 @@ export function createApp() {
     }
   });
 
-  // =========================================================================
+  // -------------------------------------------------------------------------
   // INTERNAL CRM AI AGENT ("JARVIS") ENDPOINTS
-  // =========================================================================
+  // -------------------------------------------------------------------------
 
   app.post("/api/ai/agent/command", async (req, res) => {
     try {
@@ -1133,7 +1154,12 @@ export function createApp() {
         });
       }
 
-      const snapshot = db.getSnapshotForAi();
+      if (/commission|комисси/i.test(String(command))) {
+        return res.json({ reply: language === 'ru'
+          ? 'Финансовые сведения доступны только в разделе «Финансы».'
+          : 'Financial information is available only in Finance.' });
+      }
+      const snapshot = operationalResponse(db.getSnapshotForAi(), false, true);
       const response = await processAiAgentCommand({
         command,
         currentRole: currentRole || 'admin',
@@ -1198,9 +1224,9 @@ export function createApp() {
     res.json(logs);
   });
 
-  // =========================================================================
+  // -------------------------------------------------------------------------
   // EMPLOYEES & FACE BIOMETRIC AUTHENTICATION API
-  // =========================================================================
+  // -------------------------------------------------------------------------
 
   // List all employees (Administrator only)
   app.get("/api/employees", (req, res) => {
@@ -1209,9 +1235,9 @@ export function createApp() {
     res.json(employees);
   });
 
-  // =========================================================================
+  // -------------------------------------------------------------------------
   // EMPLOYEE GEOLOCATION & LIVE TRACKING API
-  // =========================================================================
+  // -------------------------------------------------------------------------
 
   // Get live location of all actively tracked employees (Administrator ONLY)
   app.get("/api/employees/location/live", (req, res) => {

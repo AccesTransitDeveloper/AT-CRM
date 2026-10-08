@@ -1,5 +1,16 @@
 {
   "version": 2,
+  "crons": [
+    {
+      "path": "/api/cron/sos-gps-retention",
+      "schedule": "0 3 * * *"
+    }
+  ],
+  "functions": {
+    "api/index.ts": {
+      "maxDuration": 30
+    }
+  },
   "rewrites": [
     {
       "source": "/api/(.*)",

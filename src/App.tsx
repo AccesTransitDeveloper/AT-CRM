@@ -1,11 +1,11 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { UserRole, Driver, Order, Broker, Ticket, CommissionSettlement, SystemStats, DriverStatus, OrderStatus, BrokerConfirmationStatus } from './types';
 import { api } from './lib/api';
 import { Header, roleStyleConfig } from './components/Header';
 import { Navigation, ActiveTab } from './components/Navigation';
 import { DriversView } from './components/drivers/DriversView';
 import { OrdersView } from './components/orders/OrdersView';
-import { BrokersView } from './components/brokers/BrokersView';
+import { MtaView } from './components/mta/MtaView';
 import { SupportView } from './components/support/SupportView';
 import { FinanceView } from './components/finance/FinanceView';
 import { MarketingView } from './components/marketing/MarketingView';
@@ -22,7 +22,7 @@ import { EmployeeLocationConsentModal } from './components/employees/EmployeeLoc
 import { ReferralLandingPage } from './components/referrals/ReferralLandingPage';
 import { AiAssistantPanel } from './components/AiAssistantPanel';
 import { useEmployeeLocationTracker } from './hooks/useEmployeeLocationTracker';
-import { initialBrokers, sampleSettlements } from '../server/db';
+import { initialBrokers } from '../server/db';
 import { Shield, Sparkles, CheckCircle2, AlertCircle, Camera } from 'lucide-react';
 import { useTranslation } from './lib/i18n';
 import { SosGlobalBanner } from './components/sos/SosGlobalBanner';
@@ -51,7 +51,10 @@ export default function App() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [brokers, setBrokers] = useState<Broker[]>(initialBrokers);
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [settlements, setSettlements] = useState<CommissionSettlement[]>(sampleSettlements);
+  const [settlements, setSettlements] = useState<CommissionSettlement[]>([]);
+  const [financeStats, setFinanceStats] = useState<SystemStats | null>(null);
+  const [financeOrders, setFinanceOrders] = useState<Order[]>([]);
+  const [financeError, setFinanceError] = useState('');
   const [pendingInvitationsCount, setPendingInvitationsCount] = useState(2);
   
   // Modals for Face Login & URL Invitation Link Detection
@@ -136,16 +139,18 @@ export default function App() {
   }, []);
 
   // Fetch all state from REST backend
+  const visibleTab = useRef(activeTab);
+  visibleTab.current = activeTab;
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [statsRes, driversRes, ordersRes, brokersRes, ticketsRes, settlementsRes] = await Promise.allSettled([
+      const [statsRes, driversRes, ordersRes, brokersRes, ticketsRes, financeRes] = await Promise.allSettled([
         api.getStats(),
         api.getDrivers(),
         api.getOrders(),
         api.getBrokers(),
         api.getTickets(),
-        api.getSettlements()
+        visibleTab.current === 'finance' ? api.getFinanceOverview() : Promise.resolve(null)
       ]);
 
       if (statsRes.status === 'fulfilled' && statsRes.value) setStats(statsRes.value);
@@ -153,7 +158,17 @@ export default function App() {
       if (ordersRes.status === 'fulfilled' && Array.isArray(ordersRes.value)) setOrders(ordersRes.value);
       if (brokersRes.status === 'fulfilled' && Array.isArray(brokersRes.value)) setBrokers(brokersRes.value);
       if (ticketsRes.status === 'fulfilled' && Array.isArray(ticketsRes.value)) setTickets(ticketsRes.value);
-      if (settlementsRes.status === 'fulfilled' && Array.isArray(settlementsRes.value)) setSettlements(settlementsRes.value);
+      if (visibleTab.current === 'finance') {
+        if (financeRes.status === 'fulfilled' && financeRes.value) {
+          setFinanceStats(financeRes.value.metrics);
+          setFinanceOrders(financeRes.value.orders);
+          setSettlements(financeRes.value.settlements);
+          setFinanceError('');
+        } else if (financeRes.status === 'rejected') {
+          setFinanceStats(null);
+          setFinanceError(financeRes.reason?.message || 'Finance data could not be loaded');
+        }
+      }
     } catch (err) {
       console.warn('API sync warning, using optimistic client store', err);
     } finally {
@@ -164,6 +179,24 @@ export default function App() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (activeTab !== 'finance') return;
+    let cancelled = false;
+    setFinanceStats(null);
+    setFinanceOrders([]);
+    setSettlements([]);
+    setFinanceError('');
+    api.getFinanceOverview().then(data => {
+      if (cancelled) return;
+      setFinanceStats(data.metrics);
+      setFinanceOrders(data.orders);
+      setSettlements(data.settlements);
+    }).catch(error => {
+      if (!cancelled) setFinanceError(error.message || 'Finance data could not be loaded');
+    });
+    return () => { cancelled = true; };
+  }, [activeTab]);
 
   // DRIVERS ACTIONS
   const handleUpdateDriverStatus = async (id: string, status: DriverStatus, reason?: string) => {
@@ -463,7 +496,6 @@ export default function App() {
               {t('workspace.fleetOnline')}
             </span>
             <span className="text-slate-600 hidden sm:inline">•</span>
-            <span className="text-slate-300 font-mono text-[11px]">{t('workspace.brokerageRate')}</span>
           </div>
         </div>
       </div>
@@ -511,16 +543,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'brokers' && (
-          <BrokersView
-            brokers={brokers}
-            orders={orders}
-            currentRole={currentRole}
-            onCreateBroker={handleCreateBroker}
-            onUpdateBroker={handleUpdateBroker}
-            onUpdateOrderStatus={handleUpdateOrderStatus}
-          />
-        )}
+        {activeTab === 'brokers' && <MtaView />}
 
         {activeTab === 'support' && (
           <SupportView
@@ -529,14 +552,20 @@ export default function App() {
         )}
 
         {activeTab === 'finance' && (
-          <FinanceView
-            stats={stats}
+          <>
+          {financeError && <p role="alert" className="mb-4 text-rose-300">{financeError}</p>}
+          {!financeStats && !financeError && <p role="status" className="mb-4 text-slate-400">
+            {t('nav.finance')}…
+          </p>}
+          {financeStats && <FinanceView
+            stats={financeStats}
             settlements={settlements}
-            orders={orders}
+            orders={financeOrders}
             drivers={drivers}
             currentRole={currentRole}
             onUpdateSettlementStatus={handleUpdateSettlementStatus}
-          />
+          />}
+          </>
         )}
 
         {activeTab === 'employees' && currentRole === 'admin' && (
@@ -592,7 +621,6 @@ export default function App() {
             <span>•</span>
             <span>TripLink & MyLe Paratransit Portal</span>
             <span>•</span>
-            <span>15% Commission Rate</span>
           </div>
         </div>
       </footer>

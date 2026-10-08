@@ -82,7 +82,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 leading-tight hidden sm:block">
-                Queens • Brooklyn • Bronx • Manhattan • Staten Island | MTA 15%
+                Queens • Brooklyn • Bronx • Manhattan • Staten Island
               </p>
             </div>
           </div>
@@ -117,18 +117,6 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </div>
 
-            {/* Margin HUD */}
-            <div className="flex items-center gap-2 bg-slate-800/80 hover:bg-slate-800 px-3 py-1.5 rounded-xl border border-slate-700/60 shadow-xs transition-colors">
-              <div className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center border border-amber-500/20">
-                <DollarSign className="w-3.5 h-3.5" />
-              </div>
-              <div className="leading-tight">
-                <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">15% AT Comm</div>
-                <div className="text-xs font-bold text-emerald-400 font-mono">
-                  ${stats ? stats.atCommissionToday.toFixed(2) : '1,690.09'}
-                </div>
-              </div>
-            </div>
           </div>
 
           {/* Right: Controls (Refresh, Language, Role Selector, Face ID, Jarvis AI) */}

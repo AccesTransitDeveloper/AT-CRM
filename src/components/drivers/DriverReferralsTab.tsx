@@ -52,7 +52,6 @@ export const DriverReferralsTab: React.FC<DriverReferralsTabProps> = ({
   onOpenLandingPage
 }) => {
   const [summary, setSummary] = useState<DriverReferralSummary | null>(null);
-  const [commissionLogs, setCommissionLogs] = useState<CommissionRateLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [copiedType, setCopiedType] = useState<'psg_url' | 'psg_code' | 'drv_url' | 'drv_code' | null>(null);
 
@@ -82,16 +81,12 @@ export const DriverReferralsTab: React.FC<DriverReferralsTabProps> = ({
   const fetchReferralData = async () => {
     setIsLoading(true);
     try {
-      const [sumRes, logsRes] = await Promise.allSettled([
-        api.getDriverReferrals(driver.id),
-        api.getCommissionLogs(driver.id)
+      const [sumRes] = await Promise.allSettled([
+        api.getDriverReferrals(driver.id)
       ]);
 
       if (sumRes.status === 'fulfilled' && sumRes.value) {
         setSummary(sumRes.value);
-      }
-      if (logsRes.status === 'fulfilled' && Array.isArray(logsRes.value)) {
-        setCommissionLogs(logsRes.value);
       }
     } catch (err) {
       console.error('Failed to load driver referral data:', err);
@@ -147,7 +142,7 @@ export const DriverReferralsTab: React.FC<DriverReferralsTabProps> = ({
     const title = isPsg ? 'Accessible Transit (AT) Rider Pass' : 'Accessible Transit Driver Referral';
     const perk = isPsg 
       ? 'Scan this QR code or use referral code for priority TLC WAV bookings & discounts in Queens!' 
-      : 'Join Queens Accessible Transit TLC fleet with special 15% broker dispatch access!';
+      : 'Join Queens Accessible Transit TLC fleet with MTA broker dispatch access!';
 
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
@@ -224,7 +219,7 @@ export const DriverReferralsTab: React.FC<DriverReferralsTabProps> = ({
     try {
       const res = await api.activateReferral(referralId);
       if (res.milestoneReached) {
-        setActionNotice(`🎉 Поздравляем! Достигнут порог наград! Комиссия снижена на 3% (15% -> 12%) на 30 дней.`);
+        setActionNotice('Достигнут порог наград! Финансовые условия доступны в разделе «Финансы».');
       } else {
         setActionNotice(`Реферал активирован (поездка зачтена).`);
       }
@@ -272,45 +267,6 @@ export const DriverReferralsTab: React.FC<DriverReferralsTabProps> = ({
       {/* TOP SUMMARY BANNER: ACTIVE DISCOUNT & THRESHOLD STATUS */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Active Commission Status */}
-        <div className={`p-5 rounded-2xl border transition-all ${
-          summary?.hasActiveDiscount 
-            ? 'bg-gradient-to-br from-emerald-950 via-slate-900 to-slate-950 border-emerald-500/50 shadow-lg shadow-emerald-950/30 text-white' 
-            : 'bg-slate-900 border-slate-800 text-white'
-        }`}>
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Текущая ставка комиссии</span>
-            {summary?.hasActiveDiscount ? (
-              <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                -3% Скидка активна
-              </span>
-            ) : (
-              <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-400 border border-slate-700">
-                Базовая ставка
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-baseline gap-2 mb-2">
-            <span className="text-3xl sm:text-4xl font-black text-white">
-              {((summary?.currentCommissionRate || 0.15) * 100).toFixed(0)}%
-            </span>
-            <span className="text-xs text-slate-400">
-              {summary?.hasActiveDiscount ? 'вместо стандартных 15%' : 'стандартная комиссия AT'}
-            </span>
-          </div>
-
-          {summary?.hasActiveDiscount ? (
-            <div className="text-xs text-emerald-300 flex items-center gap-1.5 bg-emerald-900/40 px-3 py-2 rounded-lg border border-emerald-800/60">
-              <Clock className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              <span>Действует до <strong>{summary.commissionDiscountExpiryDate}</strong> (30-дневный период)</span>
-            </div>
-          ) : (
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Пригласите <strong>10 активных пассажиров</strong> или <strong>5 активных водителей</strong> для получения <strong>скидки 3% на 30 дней</strong>.
-            </p>
-          )}
-        </div>
 
         {/* Milestone 1: Invite Passengers (Goal 10) */}
         <div className="bg-slate-900 border border-slate-800 p-5 rounded-2xl text-white flex flex-col justify-between">
@@ -326,7 +282,7 @@ export const DriverReferralsTab: React.FC<DriverReferralsTabProps> = ({
             </div>
 
             <p className="text-xs text-slate-400 mb-3">
-              10 активных пассажиров (мин. 1 завершённая поездка) → Скидка 3% на 30 дней
+              10 активных пассажиров (мин. 1 завершённая поездка) → Реферальная награда
             </p>
 
             {/* Progress Bar */}
@@ -362,7 +318,7 @@ export const DriverReferralsTab: React.FC<DriverReferralsTabProps> = ({
             </div>
 
             <p className="text-xs text-slate-400 mb-3">
-              5 активных водителей (прошли TLC-проверку + 1 рейс) → Скидка 3% на 30 дней
+              5 активных водителей (прошли TLC-проверку + 1 рейс) → Реферальная награда
             </p>
 
             {/* Progress Bar */}
@@ -815,35 +771,6 @@ export const DriverReferralsTab: React.FC<DriverReferralsTabProps> = ({
       </div>
 
       {/* COMMISSION REWARDS & AUDIT LOGS */}
-      {commissionLogs.length > 0 && (
-        <div className="bg-slate-900 rounded-2xl border border-slate-800 p-5 text-white">
-          <div className="flex items-center gap-2 mb-3">
-            <Percent className="w-4 h-4 text-amber-400" />
-            <h4 className="text-sm font-bold text-white">История изменений ставки комиссии водителя</h4>
-          </div>
-
-          <div className="space-y-2">
-            {commissionLogs.map(log => (
-              <div key={log.id} className="p-3 bg-slate-800/80 rounded-xl border border-slate-700/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
-                <div>
-                  <div className="font-semibold text-slate-200">{log.reason}</div>
-                  <div className="text-[11px] text-slate-400 mt-0.5">
-                    Изменил: <strong>{log.changedBy}</strong> • {new Date(log.date).toLocaleString('ru-RU')}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0 font-mono">
-                  <span className="text-slate-400 line-through">{(log.previousRate * 100).toFixed(0)}%</span>
-                  <span className="text-slate-400">→</span>
-                  <span className={`font-bold px-2 py-0.5 rounded ${log.newRate < log.previousRate ? 'bg-emerald-950 text-emerald-300 border border-emerald-700' : 'bg-slate-700 text-slate-200'}`}>
-                    {(log.newRate * 100).toFixed(0)}%
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* ADD TEST REFERRAL MODAL */}
       {isAddModalOpen && (
@@ -851,7 +778,7 @@ export const DriverReferralsTab: React.FC<DriverReferralsTabProps> = ({
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 border border-gray-200 animate-in zoom-in-95 duration-150">
             <h3 className="text-lg font-bold text-gray-900 mb-1">Ручное / Тестовое добавление реферала</h3>
             <p className="text-xs text-gray-500 mb-4">
-              Добавьте тестового пассажира или водителя для проверки автоматического расчёта прогресс-бара и начисления скидки 3%.
+              Добавьте тестового пассажира или водителя для проверки автоматического расчёта прогресс-бара и начисления наград.
             </p>
 
             <form onSubmit={handleAddReferralSubmit} className="space-y-4">

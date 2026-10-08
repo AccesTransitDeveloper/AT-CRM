@@ -167,7 +167,7 @@ export const ReferralLandingPage: React.FC<ReferralLandingPageProps> = ({
                 : 'bg-slate-800 text-slate-400 hover:text-white'
             }`}
           >
-            Водительский (15% комиссия)
+            Водительский
           </button>
 
           <button
@@ -297,7 +297,7 @@ export const ReferralLandingPage: React.FC<ReferralLandingPageProps> = ({
                   </h1>
 
                   <p className="text-base sm:text-lg text-slate-300 leading-relaxed">
-                    Присоединяйся к команде водителей Accessible Transit — <strong className="text-amber-400 font-bold">гарантированная низкая комиссия 15%</strong> (против 25-30% у Uber/Lyft) и постоянный поток заказов от MTA Paratransit и госпиталей.
+                    Присоединяйся к команде водителей Accessible Transit — заказы от MTA Paratransit и госпиталей.
                   </p>
                 </>
               )}
@@ -529,9 +529,9 @@ export const ReferralLandingPage: React.FC<ReferralLandingPageProps> = ({
               <div className="w-10 h-10 rounded-xl bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center">
                 <DollarSign className="w-5 h-5" />
               </div>
-              <h3 className="text-sm font-bold text-white">Комиссия 15% для водителей</h3>
+              <h3 className="text-sm font-bold text-white">Заказы для водителей</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Самая низкая комиссия в Нью-Йорке. Водители сохраняют 85% стоимости каждого рейса + скидка 3% по реферальной программе.
+                Заказы MTA, медицинские поездки и поддержка диспетчера.
               </p>
             </div>
 
@@ -579,7 +579,7 @@ export const ReferralLandingPage: React.FC<ReferralLandingPageProps> = ({
               <span className="text-slate-200">
                 {viewMode === 'passenger' 
                   ? `${inviter.name} приглашает тебя в Accessible Transit` 
-                  : `Присоединяйся к парку Accessible Transit (Комиссия 15%)`}
+                  : `Присоединяйся к парку Accessible Transit`}
               </span>
             </div>
             <div>
@@ -591,7 +591,7 @@ export const ReferralLandingPage: React.FC<ReferralLandingPageProps> = ({
               <span className="text-slate-200">
                 {viewMode === 'passenger' 
                   ? 'Получи скидку $10 на первую поездку на комфортном инклюзивном такси Accessible Transit по всему Квинсу'
-                  : 'Гарантированная низкая комиссия 15% и постоянный поток заказов от MTA и госпиталей'}
+                  : 'Заказы от MTA и госпиталей'}
               </span>
             </div>
             <div>

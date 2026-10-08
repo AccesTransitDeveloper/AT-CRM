@@ -79,7 +79,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({
     const sample = `app,date,installs,dau,registrations,first_actions,ad_spend,traffic_source
 client_ios,2026-08-16,145,2680,118,84,520.00,Apple Search Ads (Queens Medical)
 client_android,2026-08-16,102,1890,79,56,380.00,Google Ads UAC (Paratransit)
-driver_android,2026-08-16,34,440,28,19,410.00,Google Search (TLC Base 15% Comm)
+driver_android,2026-08-16,34,440,28,19,410.00,Google Search (TLC Base)
 driver_ios,2026-08-16,24,290,18,12,260.00,Meta Facebook (Queens Driver Hub)`;
     setCsvText(sample);
     setFileName('sample_quick_fill.csv');

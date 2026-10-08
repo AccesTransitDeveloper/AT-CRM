@@ -5,7 +5,7 @@ export const ru: TranslationKey = {
   header: {
     crmBadge: "CRM",
     hubLocation: "New York",
-    subHeader: "Нью-Йорк • Квинс • Бруклин • Бронкс • Манхэттен | AT AI & MTA Брокеридж (15%)",
+    subHeader: "Нью-Йорк • Квинс • Бруклин • Бронкс • Манхэттен | AT AI & MTA",
     activeDrivers: "Активные водители",
     fleet: "автопарк",
     activeOrders: "Активные заказы",
@@ -45,7 +45,7 @@ export const ru: TranslationKey = {
     },
     finance: {
       label: "Финансовый менеджер",
-      description: "Учёт выручки, брокерских комиссий 15% и расчеты с водителями",
+      description: "Учёт выручки и расчёты с водителями",
       badge: "Финансы"
     }
   },
@@ -67,7 +67,7 @@ export const ru: TranslationKey = {
     brokersSub: "TripLink & MyLe",
     support: "Поддержка",
     supportSub: "Тикеты & Чат",
-    finance: "Финансы (15%)",
+    finance: "Финансы",
     financeSub: "Маржа & Выплаты",
     api: "AT AI & API",
     apiSub: "REST & Вебхуки",
@@ -168,6 +168,9 @@ export const ru: TranslationKey = {
 
   // Orders View
   orders: {
+    operationalSubtitle: "Очередь поездок, подтверждения MTA и заказы AT AI",
+    fare: "Стоимость",
+    fareBreakdown: "Стоимость поездки",
     title: "Очередь заказов и диспетчеризация",
     subtitle: "Диспетчеризация поездок в реальном времени, брокерские заказы и маршруты",
     countBadge: "{count} Заказов",
@@ -183,7 +186,7 @@ export const ru: TranslationKey = {
     thPassenger: "Пассажир и контакты",
     thRoute: "Маршрут (Посадка → Высадка)",
     thVehicle: "Класс ТС и пожелания",
-    thFare: "Стоимость и комиссия 15%",
+    thFare: "Стоимость",
     thDriver: "Назначенный водитель",
     thStatus: "Статус и действия",
 

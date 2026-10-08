@@ -66,7 +66,7 @@ export async function generateStrategyReportWithGemini(data: {
 
   const prompt = `
 You are the Chief Market Intelligence & Strategy Officer for Accessible Transit (AT), a premier NYC TLC-licensed paratransit and dispatch fleet in Queens (Jackson Heights, Jamaica, Flushing, Kensington).
-AT operates a direct passenger app, an AT AI voice/chat dispatcher, and broker channels (TripLink MTA Paratransit, MyLe) with a guaranteed 15% dispatch commission.
+AT operates a direct passenger app, an AT AI voice/chat dispatcher, and broker channels (TripLink MTA Paratransit, MyLe). Do not discuss platform commissions, margins, percentages or deductions; those belong only in Finance.
 
 Analyze the following live CRM business metrics:
 Total Gross Revenue: $${data.metrics?.totalRevenue || 4850}
@@ -383,10 +383,10 @@ function generateHeuristicStrategyReport(data: any): Omit<StrategyReport, 'id' |
   return {
     title: 'Accessible Transit Market Strategy & AI Demand Analysis',
     period: 'Current 7-Day Operational Cycle',
-    executiveSummary: 'Accessible Transit maintains strong dispatch performance in Jackson Heights and Jamaica with high 15% MTA broker margins (TripLink & MyLe). However, paratransit demand in Flushing and Kensington currently exceeds active WAV driver coverage during morning and afternoon medical clinic hours.',
+    executiveSummary: 'Accessible Transit maintains strong dispatch performance in Jackson Heights and Jamaica with MTA broker coverage (TripLink & MyLe). However, paratransit demand in Flushing and Kensington currently exceeds active WAV driver coverage during morning and afternoon medical clinic hours.',
     swot: {
       strengths: [
-        'Guaranteed 15% broker commission on high-ticket MTA Paratransit & NEMT medical rides.',
+        'MTA Paratransit & NEMT medical ride coverage.',
         'Seamless multi-channel dispatch architecture (Direct App, AT AI Voice Agent, Broker feeds).',
         'Strong driver retention with high average rating (4.95/5.0) for wheelchair-accessible service.',
         'High density of recurring hospital routes (Queens Hospital Center, Elmhurst Hospital).'
@@ -805,7 +805,6 @@ Activity & Behavioral Telemetry (Selected Period):
 
 Financial Contributions:
 - Driver Net Payout: $${earnings.toFixed(2)}
-- AT Dispatch Commission: $${atCommission.toFixed(2)}
 - Broker MTA Paratransit Revenue: $${brokerEarnings.toFixed(2)}
 
 Support & Helpdesk Complaints:
@@ -1000,6 +999,7 @@ CRITICAL OPERATIONAL RULES:
    - Keep answers clear, professional, concise, with helpful data points from the provided snapshot.
 
 4. CRM DATA SNAPSHOT AVAILABLE:
+Platform fees, deductions, commissions and their percentages must not be discussed or inferred. Refer such requests to the Finance section.
 ${JSON.stringify({
   stats: snapshot.stats,
   drivers: snapshot.drivers,

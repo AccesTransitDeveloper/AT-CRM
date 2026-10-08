@@ -191,13 +191,14 @@ export const api = {
   }),
 
   // Settlements
-  getSettlements: () => request<any[]>('/api/settlements'),
+  getFinanceOverview: () => request<any>('/api/finance/overview'),
+  getSettlements: () => request<any[]>('/api/finance/settlements'),
   createSettlement: (settlement: any) => request<any>('/api/settlements', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(settlement)
   }),
-  updateSettlementStatus: (id: string, status: string) => request<any>(`/api/settlements/${id}`, {
+  updateSettlementStatus: (id: string, status: string) => request<any>(`/api/finance/settlements/${id}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ status })

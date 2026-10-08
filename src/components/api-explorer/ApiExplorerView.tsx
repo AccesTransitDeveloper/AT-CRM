@@ -186,10 +186,10 @@ export const ApiExplorerView: React.FC<ApiExplorerViewProps> = ({ onRefreshAll }
         <div className="bg-slate-900/80 p-4 rounded-xl border border-slate-800">
           <div className="flex items-center space-x-2 text-amber-400 font-bold mb-2">
             <ShieldCheck className="w-4 h-4" />
-            <span>3. Brokerage & 15% Margins</span>
+            <span>3. MTA Brokerage</span>
           </div>
           <p className="text-slate-300 leading-relaxed">
-            Broker channels (TripLink, MyLe) link paratransit orders, calculate automatic 15% AT commission margins, and track 3-stage dispatch confirmation.
+            Broker channels (TripLink, MyLe) link paratransit orders and track 3-stage dispatch confirmation.
           </p>
         </div>
       </div>

@@ -123,7 +123,7 @@ export const EmployeeProfileView: React.FC<EmployeeProfileViewProps> = ({
     },
     finance: {
       label: 'Finance Manager',
-      desc: '15% AT Brokerage commissions, driver payouts, and revenue analytics',
+      desc: 'Financial reporting, driver payouts, and revenue analytics',
       color: 'bg-purple-500/20 text-purple-300 border-purple-500/30'
     }
   };

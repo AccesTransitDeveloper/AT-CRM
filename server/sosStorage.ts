@@ -40,6 +40,7 @@ async function schema() {
   })().catch(e => { ready = undefined; throw e; });
   await ready;
 }
+export { schema as ensureSosSchema };
 const iso = (value: any) => value ? new Date(value).toISOString() : null;
 async function decorate(rows: any[]): Promise<SosAlert[]> {
   if (!rows.length) return [];

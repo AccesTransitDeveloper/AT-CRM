@@ -3,7 +3,7 @@ export const en = {
   header: {
     crmBadge: "CRM",
     hubLocation: "New York",
-    subHeader: "New York City • Queens • Brooklyn • Bronx • Manhattan | AT AI & MTA Brokerage (15%)",
+    subHeader: "New York City • Queens • Brooklyn • Bronx • Manhattan | AT AI & MTA",
     activeDrivers: "Active Drivers",
     fleet: "fleet",
     activeOrders: "Active Orders",
@@ -43,7 +43,7 @@ export const en = {
     },
     finance: {
       label: "Finance Manager",
-      description: "Revenue tracking, broker 15% commissions, and driver settlements",
+      description: "Revenue tracking and driver settlements",
       badge: "Financial Ledger"
     }
   },
@@ -65,7 +65,7 @@ export const en = {
     brokersSub: "TripLink & MyLe",
     support: "Support",
     supportSub: "Tickets & Live Chat",
-    finance: "Finance (15%)",
+    finance: "Finance",
     financeSub: "Ledger & Settlements",
     api: "AT AI & API",
     apiSub: "REST & Webhooks",
@@ -166,6 +166,9 @@ export const en = {
 
   // Orders View
   orders: {
+    operationalSubtitle: "Live dispatch queue, MTA confirmations and AT AI Voice orders",
+    fare: "Fare",
+    fareBreakdown: "Fare breakdown",
     title: "Orders & Dispatch Queue",
     subtitle: "Real-time trip dispatch, broker distribution, and paratransit routing",
     countBadge: "{count} Orders",
@@ -181,7 +184,7 @@ export const en = {
     thPassenger: "Passenger & Contact",
     thRoute: "Route (Pickup → Dropoff)",
     thVehicle: "Vehicle & Special Needs",
-    thFare: "Fare & 15% Comm",
+    thFare: "Fare",
     thDriver: "Assigned Driver",
     thStatus: "Status & Actions",
 
