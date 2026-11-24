@@ -33,6 +33,18 @@ export async function ensureDriverSchema() {
 }
 
 export const driverStorage = {
+  async getApplicationReview(id: string) {
+    await ensureDriverSchema();
+    const sql = sqlClient();
+    const [rows] = await sql.transaction([
+      sql`SELECT a.payload AS application,
+        (SELECT COALESCE(jsonb_agg(d.payload), '[]'::jsonb)
+         FROM crm_driver_documents d WHERE d.driver_id = a.id) AS documents
+        FROM crm_driver_applications a WHERE a.id = ${id}`,
+    ]);
+    if (!rows[0]) return;
+    return { driver: rows[0].application as Driver, documents: rows[0].documents as ComplianceDocument[] };
+  },
   async load() {
     await ensureDriverSchema();
     const sql = sqlClient();
