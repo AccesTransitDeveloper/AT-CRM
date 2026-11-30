@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { db } from "./db.js";
 import { driverStorage } from "./driverStorage.js";
+import { getApplicationDecision } from "./driverApplicationReview.js";
 import { requireDriverAccess, issueDriverSession } from "./driverStorageAuth.js";
 import { adminPanelClient } from "./adminPanelClient.js";
 import type { Driver, ComplianceDocument, ComplianceDocType } from "../src/types.js";
@@ -85,6 +86,18 @@ export function registerDriverStorageRoutes(app: express.Express) {
     });
   app.use(["/api/driver-files", "/api/external/driver-files", "/api/external/driver-applications"], requireDriverAccess);
 
+  // This is for the registration server, never for browser or Flutter clients.
+  app.get("/api/external/driver-applications/:id/review", wrap(async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const id = req.params.id;
+    if (!/^app-[0-9a-f-]{36}$/i.test(id)) invalid("Invalid application ID");
+    const review = await driverStorage.getApplicationReview(id);
+    if (!review) return res.status(404).json({ error: "Application not found" });
+    res.json({ id, status: getApplicationDecision(review.driver, review.documents),
+      verifiedFiles: review.documents.filter(doc => doc.status === "verified")
+        .map(doc => ({ docType: doc.docType, fileUrl: doc.fileUrl, expiresOn: doc.expiryDate })) });
+  }));
+
   app.post(["/api/driver-files", "/api/external/driver-files"],
     express.raw({ type: "application/octet-stream", limit: "4mb" }), wrap(async (req, res) => {
       if (!Buffer.isBuffer(req.body) || !req.body.length) invalid("Send file bytes as application/octet-stream");
@@ -122,6 +135,11 @@ export function registerDriverStorageRoutes(app: express.Express) {
 
   app.post(["/api/drivers", "/api/external/driver-applications"], wrap(async (req, res) => {
     const data = await driverInput(req.body, true);
+    const expiryDates = req.body.documentExpiryDates ?? {};
+    if (typeof expiryDates !== "object" || expiryDates === null || Array.isArray(expiryDates) ||
+        Object.values(expiryDates).some(value => typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))) {
+      invalid("Invalid document expiry dates");
+    }
     const driver: Driver = {
       id: `app-${randomUUID()}`, fullName: data.fullName!, phone: data.phone!, email: data.email || "",
       tlcLicenseNumber: data.tlcLicenseNumber || "", vehicleType: data.vehicleType || "Green",
@@ -141,7 +159,8 @@ export function registerDriverStorageRoutes(app: express.Express) {
         docType, title: docType.replace("_", " "), isMandatory: true,
         fileUrl: url, fileName: file.file_name, fileSize: `${file.size_bytes} bytes`, fileType: file.mime_type,
         uploadedAt: new Date().toISOString(), uploadedBy: req.path.includes("/external/") ? "driver" : "staff",
-        status: "pending_review", version: 1, history: []
+        status: "pending_review", version: 1, history: [],
+        expiryDate: expiryDates[({driverLicense:"driver_license",insurance:"insurance",registration:"inspection_reg"} as const)[field]]
       });
     }
     await driverStorage.createApplication(driver, documents);
