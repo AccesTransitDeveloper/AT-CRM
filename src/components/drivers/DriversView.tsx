@@ -103,7 +103,11 @@ export const DriversView: React.FC<DriversViewProps> = ({
 
   // Filtered drivers
   const filteredDrivers = drivers.filter((d) => {
-    if (statusFilter !== 'all' && d.status !== statusFilter) return false;
+    if (statusFilter === 'failed_checks') {
+      if (d.automatedCheckStatus !== 'failed') return false;
+    } else if (statusFilter !== 'all' && d.status !== statusFilter) {
+      return false;
+    }
     if (vehicleFilter !== 'all' && d.vehicleType !== vehicleFilter) return false;
     if (neighborhoodFilter !== 'all' && !d.operatingBoroughs.includes(neighborhoodFilter)) return false;
     if (searchQuery) {
@@ -233,6 +237,7 @@ export const DriversView: React.FC<DriversViewProps> = ({
             className="text-xs bg-slate-800 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 focus:outline-none focus:border-sky-500"
           >
             <option value="all">{t('drivers.allStatuses')}</option>
+            <option value="failed_checks">⚠ Автопроверка не пройдена</option>
             <option value="applied">{t('drivers.statusApplied')}</option>
             <option value="under_review">{t('drivers.statusUnderReview')}</option>
             <option value="active">{t('drivers.statusActive')}</option>
@@ -385,9 +390,19 @@ export const DriversView: React.FC<DriversViewProps> = ({
                         </td>
 
                         <td className="px-4 py-3.5">
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${style.bg} ${style.text} ${style.border}`}>
-                            {label}
-                          </span>
+                          <div className="flex flex-col items-start gap-1">
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium border ${style.bg} ${style.text} ${style.border}`}>
+                              {label}
+                            </span>
+                            {driver.automatedCheckStatus === 'failed' && (
+                              <span
+                                title={driver.automatedCheckFailures?.join('; ') || 'Не прошёл автопроверку документов'}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/40"
+                              >
+                                ⚠ Автопроверка не пройдена
+                              </span>
+                            )}
+                          </div>
                         </td>
 
                         <td className="px-4 py-3.5">
