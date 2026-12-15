@@ -662,8 +662,25 @@ export const DriverDetailModal: React.FC<DriverDetailModalProps> = ({
                     </div>
                   )}
 
+                  {driver.automatedCheckStatus === 'failed' && (
+                    <div className="p-3 bg-rose-50 rounded-lg border border-rose-200 text-xs text-rose-900">
+                      <span className="font-semibold text-rose-800 block mb-1">
+                        Автопроверка документов не пройдена — требуется ручная проверка:
+                      </span>
+                      {driver.automatedCheckFailures && driver.automatedCheckFailures.length > 0 ? (
+                        <ul className="list-disc pl-4 space-y-0.5 text-rose-800">
+                          {driver.automatedCheckFailures.map((reason, idx) => (
+                            <li key={idx}>{reason}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="text-rose-700">Проверьте загруженные документы и заметки заявки перед одобрением.</span>
+                      )}
+                    </div>
+                  )}
+
                   {driver.notes && (
-                    <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-gray-700">
+                    <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-gray-700 whitespace-pre-wrap break-words">
                       <span className="font-semibold text-gray-900 block mb-0.5">Заметки оператора:</span>
                       {driver.notes}
                     </div>
