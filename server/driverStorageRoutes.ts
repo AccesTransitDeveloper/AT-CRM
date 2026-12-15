@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { Readable } from "node:stream";
 import { db } from "./db.js";
 import { driverStorage } from "./driverStorage.js";
+import { getApplicationDecision } from "./driverApplicationReview.js";
 import { requireDriverAccess, issueDriverSession } from "./driverStorageAuth.js";
 import { adminPanelClient } from "./adminPanelClient.js";
 import type { Driver, ComplianceDocument, ComplianceDocType } from "../src/types.js";
@@ -119,6 +120,16 @@ export function registerDriverStorageRoutes(app: express.Express) {
       }).catch(next);
     });
   app.use(["/api/driver-files", "/api/external/driver-files", "/api/external/driver-applications"], requireDriverAccess);
+
+  // This is for the registration server, never for browser or Flutter clients.
+  app.get("/api/external/driver-applications/:id/review", wrap(async (req, res) => {
+    res.set("Cache-Control", "private, no-store");
+    const id = req.params.id;
+    if (!/^app-[0-9a-f-]{36}$/i.test(id)) invalid("Invalid application ID");
+    const review = await driverStorage.getApplicationReview(id);
+    if (!review) return res.status(404).json({ error: "Application not found" });
+    res.json({ id, status: getApplicationDecision(review.driver, review.documents) });
+  }));
 
   app.post(["/api/driver-files", "/api/external/driver-files"],
     express.raw({ type: "application/octet-stream", limit: "4mb" }), wrap(async (req, res) => {
