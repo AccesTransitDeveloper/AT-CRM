@@ -853,6 +853,57 @@ export function createApp() {
   });
 
 
+  // -------------------- CORE LIVE QR REFERRAL API (MongoDB via AdminPanelClient) --------------------
+  app.get("/api/referrals/core/records", async (req, res) => {
+    try {
+      const { status, search, limit } = req.query as Record<string, string>;
+      const data = await adminPanelClient.fetchCoreReferralRecords({
+        status,
+        search,
+        limit: limit ? Number(limit) : undefined
+      });
+      res.json({ connected: true, ...data });
+    } catch (err: any) {
+      res.status(503).json({
+        connected: false,
+        error: err?.message || "Core referral API is unavailable",
+        summary: { totalInvited: 0, pendingCount: 0, paidCount: 0, rejectedCount: 0, totalPaidOut: 0 },
+        records: []
+      });
+    }
+  });
+
+  app.get("/api/referrals/core/config", async (_req, res) => {
+    try {
+      const data = await adminPanelClient.fetchCoreReferralConfig();
+      res.json({ connected: true, ...data });
+    } catch (err: any) {
+      res.status(503).json({
+        connected: false,
+        error: err?.message || "Core referral config API is unavailable",
+        countries: []
+      });
+    }
+  });
+
+  app.put("/api/referrals/core/config/:countryId", async (req, res) => {
+    try {
+      const data = await adminPanelClient.updateCoreReferralConfig(req.params.countryId, req.body?.referralConfig || {});
+      res.json({ connected: true, ...data });
+    } catch (err: any) {
+      res.status(502).json({ connected: false, error: err?.message || "Failed to update Core referral config" });
+    }
+  });
+
+  app.post("/api/referrals/core/records/:id/payout", async (req, res) => {
+    try {
+      const data = await adminPanelClient.payoutCoreReferralRecord(req.params.id);
+      res.json({ connected: true, ...data });
+    } catch (err: any) {
+      res.status(502).json({ connected: false, error: err?.message || "Failed to trigger referral payout" });
+    }
+  });
+
   // -------------------- REFERRAL PROGRAM API --------------------
   app.get("/api/referrals/settings", (req, res) => {
     res.json(db.getReferralSettings());

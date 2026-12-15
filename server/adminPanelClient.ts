@@ -752,6 +752,93 @@ export class AdminPanelClient {
     }
   }
 
+  private async requestCoreAdminJson(
+    path: string,
+    options: { method?: 'GET' | 'PUT' | 'POST'; body?: Record<string, unknown>; params?: Record<string, string | number | undefined> } = {}
+  ): Promise<any> {
+    await this.ensureAuthenticated();
+    this.assertSecureServiceUrl(this.baseUrl, 'Admin API');
+
+    const url = new URL(`${this.baseUrl}${path}`);
+    for (const [key, value] of Object.entries(options.params || {})) {
+      if (value !== undefined && value !== '') url.searchParams.set(key, String(value));
+    }
+
+    const doFetch = async () => {
+      await this.checkRateLimit();
+      const headers: Record<string, string> = {
+        'Authorization': this.authState.accessToken || '',
+        'type': '1',
+        'Accept': 'application/json'
+      };
+      if (options.body) {
+        headers['Content-Type'] = 'application/json';
+      }
+      return fetch(url, {
+        method: options.method || 'GET',
+        headers,
+        body: options.body ? JSON.stringify(options.body) : undefined
+      });
+    };
+
+    let response = await doFetch();
+    if ([401, 403, 409].includes(response.status)) {
+      const refresh = await this.authenticate(true);
+      if (refresh.success) {
+        response = await doFetch();
+      }
+    }
+
+    const text = await response.text();
+    let parsed: any = {};
+    try {
+      parsed = text ? JSON.parse(text) : {};
+    } catch {
+      parsed = { raw: text };
+    }
+
+    if (!response.ok) {
+      throw new Error(parsed?.message || `Core API ${path} failed (HTTP ${response.status}).`);
+    }
+
+    return parsed?.data ?? parsed;
+  }
+
+  public async fetchCoreReferralRecords(params?: { status?: string; search?: string; limit?: number }): Promise<any> {
+    return this.requestCoreAdminJson('/api/referrals/admin/records', { params });
+  }
+
+  public async fetchCoreReferralConfig(): Promise<any> {
+    return this.requestCoreAdminJson('/api/referrals/admin/config');
+  }
+
+  public async updateCoreReferralConfig(countryId: string, referralConfig: Record<string, unknown>): Promise<any> {
+    const data = await this.requestCoreAdminJson(`/api/referrals/admin/config/${encodeURIComponent(countryId)}`, {
+      method: 'PUT',
+      body: { referralConfig }
+    });
+    this.addLog({
+      type: 'reverse_sync',
+      status: 'success',
+      summary: `Updated Core referralConfig for country ${countryId}`,
+      endpoint: `/api/referrals/admin/config/${countryId}`
+    });
+    return data;
+  }
+
+  public async payoutCoreReferralRecord(recordId: string): Promise<any> {
+    const data = await this.requestCoreAdminJson(`/api/referrals/admin/records/${encodeURIComponent(recordId)}/payout`, {
+      method: 'POST'
+    });
+    this.addLog({
+      type: 'reverse_sync',
+      status: 'success',
+      summary: `Triggered payout for referral record ${recordId}`,
+      endpoint: `/api/referrals/admin/records/${recordId}/payout`
+    });
+    return data;
+  }
+
   /**
    * Reverse Synchronization: Push Driver status update from CRM to Clone Admin Panel
    * e.g. when manager approves, suspends, or rejects driver in CRM

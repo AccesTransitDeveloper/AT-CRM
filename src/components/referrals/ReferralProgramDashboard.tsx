@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { ReferralShareModal } from './ReferralShareModal';
 import { ReferralCharts } from './ReferralCharts';
+import { CoreQrReferralPanel } from './CoreQrReferralPanel';
 import { 
   AreaChart, 
   Area, 
@@ -76,7 +77,7 @@ export const ReferralProgramDashboard: React.FC<ReferralProgramDashboardProps> =
   const [shareAudience, setShareAudience] = useState<'passenger' | 'driver'>('passenger');
 
   // Active subtab in dashboard
-  const [subTab, setSubTab] = useState<'overview' | 'table' | 'antifraud' | 'settings'>('overview');
+  const [subTab, setSubTab] = useState<'core_live' | 'overview' | 'table' | 'antifraud' | 'settings'>('core_live');
 
   // Filters for referrals table
   const [searchQuery, setSearchQuery] = useState('');
@@ -319,6 +320,19 @@ export const ReferralProgramDashboard: React.FC<ReferralProgramDashboardProps> =
       {/* DASHBOARD NAVIGATION SUBTABS */}
       <div className="flex items-center gap-2 border-b border-gray-200 overflow-x-auto">
         <button
+          id="subtab-core-live"
+          onClick={() => setSubTab('core_live')}
+          className={`py-3 px-4 text-xs sm:text-sm font-semibold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap ${
+            subTab === 'core_live'
+              ? 'border-emerald-600 text-emerald-700 bg-emerald-50/50'
+              : 'border-transparent text-gray-600 hover:text-gray-900'
+          }`}
+        >
+          <Globe className="w-4 h-4" />
+          Core QR (Живая база)
+        </button>
+
+        <button
           id="subtab-overview"
           onClick={() => setSubTab('overview')}
           className={`py-3 px-4 text-xs sm:text-sm font-semibold border-b-2 transition-all flex items-center gap-2 whitespace-nowrap ${
@@ -375,6 +389,9 @@ export const ReferralProgramDashboard: React.FC<ReferralProgramDashboardProps> =
           Настройки программы (Пороги 5/10/5)
         </button>
       </div>
+
+      {/* SUBTAB 0: LIVE CORE QR REFERRALS (MongoDB) */}
+      {subTab === 'core_live' && <CoreQrReferralPanel />}
 
       {/* SUBTAB 1: OVERVIEW & LEADERBOARDS */}
       {subTab === 'overview' && (

@@ -350,6 +350,29 @@ export const api = {
     body: JSON.stringify(config)
   }),
 
+  // Referrals (Live Core MongoDB via AT-CRM proxy)
+  getCoreReferralRecords: (params?: { status?: string; search?: string; limit?: number }) => {
+    const qs = params
+      ? '?' + new URLSearchParams(
+          Object.entries(params)
+            .filter(([, v]) => v !== undefined && v !== '')
+            .map(([k, v]) => [k, String(v)])
+        ).toString()
+      : '';
+    return request<any>(`/api/referrals/core/records${qs}`);
+  },
+  getCoreReferralConfig: () => request<any>('/api/referrals/core/config'),
+  updateCoreReferralConfig: (countryId: string, referralConfig: Record<string, any>) =>
+    request<any>(`/api/referrals/core/config/${encodeURIComponent(countryId)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ referralConfig })
+    }),
+  payoutCoreReferralRecord: (recordId: string) =>
+    request<any>(`/api/referrals/core/records/${encodeURIComponent(recordId)}/payout`, {
+      method: 'POST'
+    }),
+
   // Referrals
   getReferralProgramStats: () => request<any>('/api/referrals/stats'),
   getReferralStats: () => request<any>('/api/referrals/stats'),
