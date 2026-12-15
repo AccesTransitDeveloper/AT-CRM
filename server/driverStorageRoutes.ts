@@ -228,7 +228,28 @@ export function registerDriverStorageRoutes(app: express.Express) {
       }
     }
     const saved = { ...driver, status: req.body.status, rejectionReason: reason };
-    if (driver.id.startsWith("app-")) await driverStorage.saveDriver(saved);
+    if (driver.id.startsWith("app-")) {
+      await driverStorage.saveDriver(saved);
+      if (req.body.status === "active") {
+        const docs = db.getComplianceDocuments({ driverId: driver.id });
+        const originals = (res.locals.storageDocuments as ComplianceDocument[]) || [];
+        for (const existing of docs) {
+          if (existing.status === "pending_review") {
+            const verified = db.verifyComplianceDocument(
+              existing.id,
+              "verified",
+              "Authenticated storage user",
+              "driver_manager",
+              "Approved with driver application",
+            );
+            if (verified) {
+              const original = originals.find(d => d.id === verified.id);
+              await driverStorage.saveDocument(verified, original);
+            }
+          }
+        }
+      }
+    }
     db.updateDriver(saved.id, saved);
     res.json(saved);
   }));
@@ -263,9 +284,15 @@ export function registerDriverStorageRoutes(app: express.Express) {
   }));
   app.put("/api/compliance/documents/:id/verify", wrap(async (req, res) => {
     if (!["verified", "rejected", "pending_review"].includes(req.body.status)) invalid("Invalid verification status");
+    if (req.body.expiryDate !== undefined && req.body.expiryDate !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(req.body.expiryDate)) {
+      invalid("Invalid expiryDate");
+    }
     const doc = db.verifyComplianceDocument(req.params.id, req.body.status, "Authenticated storage user",
       "driver_manager", typeof req.body.reviewerComment === "string" ? req.body.reviewerComment.slice(0, 5000) : undefined);
     if (!doc) return res.status(404).json({ error: "Document not found" });
+    if (typeof req.body.expiryDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.body.expiryDate)) {
+      doc.expiryDate = req.body.expiryDate;
+    }
     const original = (res.locals.storageDocuments as ComplianceDocument[]).find(d => d.id === doc.id);
     await driverStorage.saveDocument(doc, original);
     res.json(doc);
