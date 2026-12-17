@@ -88,7 +88,7 @@ export function registerSupportRoutes(app: express.Express) {
       supportError(400, "Invalid isInternalNote");
     res.status(201).json(await supportStorage.addMessage(req.params.id, {
       ...supportMessageMedia(req.body),
-      content: text(req.body?.content, "content", 4000), senderName: "AT Support Agent",
+      content: text(req.body?.content, "content", 4000), senderName: "AT Dispatch Support",
       senderRole: "support_agent", isInternalNote: req.body?.isInternalNote === true,
       clientMessageId: text(req.body?.clientMessageId, "clientMessageId", 100) || undefined
     }));

@@ -128,7 +128,17 @@ export function registerDriverStorageRoutes(app: express.Express) {
     if (!/^app-[0-9a-f-]{36}$/i.test(id)) invalid("Invalid application ID");
     const review = await driverStorage.getApplicationReview(id);
     if (!review) return res.status(404).json({ error: "Application not found" });
-    res.json({ id, status: getApplicationDecision(review.driver, review.documents) });
+    const driver = review.driver as Partial<Driver>;
+    res.json({
+      id,
+      status: getApplicationDecision(review.driver, review.documents),
+      ...(driver.rejectionReason ? { rejectionReason: driver.rejectionReason } : {}),
+      ...(driver.automatedCheckStatus ? { automatedCheckStatus: driver.automatedCheckStatus } : {}),
+      ...(driver.automatedCheckFailures?.length ? { automatedCheckFailures: driver.automatedCheckFailures } : {}),
+      verifiedFiles: review.documents
+        .filter(doc => doc.status === "verified")
+        .map(doc => ({ docType: doc.docType, fileUrl: doc.fileUrl, expiresOn: doc.expiryDate })),
+    });
   }));
 
   app.post(["/api/driver-files", "/api/external/driver-files"],
@@ -166,22 +176,13 @@ export function registerDriverStorageRoutes(app: express.Express) {
     stream.pipe(res);
   }));
 
-  app.get("/api/external/driver-applications/:id/review", wrap(async (req, res) => {
-    const data = await driverStorage.load();
-    const driver = data.drivers.find(d => d.id === req.params.id);
-    if (!driver) return res.status(404).json({ error: "Application not found" });
-    res.json(buildApplicationReviewPayload(driver, data.documents));
-  }));
-
   app.post(["/api/drivers", "/api/external/driver-applications"], wrap(async (req, res) => {
     const data = await driverInput(req.body, true);
-    const expiryDates = req.body?.documentExpiryDates && typeof req.body.documentExpiryDates === "object"
-      ? req.body.documentExpiryDates as Record<string, unknown>
-      : {};
-    const validExpiry = (key: string) => {
-      const value = expiryDates[key];
-      return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
-    };
+    const expiryDates = req.body.documentExpiryDates ?? {};
+    if (typeof expiryDates !== "object" || expiryDates === null || Array.isArray(expiryDates) ||
+        Object.values(expiryDates).some(value => typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))) {
+      invalid("Invalid document expiry dates");
+    }
     const driver: Driver = {
       id: `app-${randomUUID()}`, fullName: data.fullName!, phone: data.phone!, email: data.email || "",
       tlcLicenseNumber: data.tlcLicenseNumber || "", fhvLicenseNumber: data.fhvLicenseNumber,
@@ -207,9 +208,9 @@ export function registerDriverStorageRoutes(app: express.Express) {
         id: `doc-${randomUUID()}`, driverId: driver.id, driverName: driver.fullName,
         docType, title: docType.replace("_", " "), isMandatory: true,
         fileUrl: url, fileName: file.file_name, fileSize: `${file.size_bytes} bytes`, fileType: file.mime_type,
-        expiryDate: validExpiry(expiryKey),
+        expiryDate: expiryDates[expiryKey],
         uploadedAt: new Date().toISOString(), uploadedBy: req.path.includes("/external/") ? "driver" : "staff",
-        status: "pending_review", version: 1, history: []
+        status: "pending_review", version: 1, history: [],
       });
     }
     await driverStorage.createApplication(driver, documents);

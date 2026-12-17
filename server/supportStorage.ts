@@ -151,7 +151,7 @@ export const supportStorage = {
         VALUES (${id},${data.userType},${data.userId},${data.requestId || null},${JSON.stringify(payload)}::jsonb)
         ON CONFLICT DO NOTHING`,
       sql`INSERT INTO crm_support_messages (id,ticket_id,sender_name,sender_role,content,attachments,location)
-        SELECT ${`msg-${randomUUID()}`},id,${staff ? "AT Support Agent" : data.userName},${role},${data.message},
+        SELECT ${`msg-${randomUUID()}`},id,${staff ? "AT Dispatch Support" : data.userName},${role},${data.message},
           ${JSON.stringify(data.attachments || [])}::jsonb,${data.location ? JSON.stringify(data.location) : null}::jsonb
         FROM crm_support_tickets WHERE id=${id}`
     ]);
