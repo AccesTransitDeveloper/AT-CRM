@@ -11,7 +11,7 @@ import {
 // Default Referral Program Settings
 export const initialReferralSettings: ReferralProgramSettings = {
   isEnabled: true,
-  baseUrl: 'https://accessibletransit.com/ref/{code}',
+  baseUrl: 'https://atnyc.net/r/{code}',
   passengerThreshold: 5,
   passengerRewardType: 'free_trip',
   passengerDiscountPercent: 25,

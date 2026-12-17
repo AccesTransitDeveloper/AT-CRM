@@ -17,7 +17,8 @@ test("staff activation and verification of this application's files are both req
   assert.equal(getApplicationDecision(driver, [{ ...documents[0], status: "pending_review" }, ...documents.slice(1)]), "pending_review");
   assert.equal(getApplicationDecision({ ...driver, status: "rejected" }, documents), "rejected");
   assert.equal(getApplicationDecision({ ...driver, status: "suspended" }, documents), "rejected");
-  assert.equal(getApplicationDecision(driver, [{...documents[0],status:"rejected"},...documents.slice(1)]), "rejected");
+  assert.equal(getApplicationDecision(driver, [{ ...documents[0], status: "rejected" }, ...documents.slice(1)]), "rejected");
+  assert.equal(getApplicationDecision(driver, [{ ...documents[0], status: "expired" }, ...documents.slice(1)]), "rejected");
 });
 
 test("external review is key authenticated and exposes only the decision", async () => {
@@ -41,7 +42,7 @@ test("external review is key authenticated and exposes only the decision", async
     const response = await fetch(url, { headers: { "x-api-key": "synthetic-test-key" } });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "private, no-store");
-    assert.deepEqual(await response.json(), { id, status: "pending_review",verifiedFiles:[] });
+    assert.deepEqual(await response.json(), { id, status: "pending_review", verifiedFiles: [] });
   } finally {
     lookup.mock.restore();
     if (previous === undefined) delete process.env.DRIVER_APPLICATION_API_KEY;

@@ -180,6 +180,10 @@ export interface Driver {
   isOnline: boolean;
   notes?: string;
   avatarUrl?: string;
+  accountId?: string;
+  fhvLicenseNumber?: string;
+  automatedCheckStatus?: 'passed' | 'manual_review' | 'failed';
+  automatedCheckFailures?: string[];
   latestRiskLevel?: DriverRiskLevel;
   acceptRate?: number;
   cancellationRate?: number;

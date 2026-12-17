@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { detectFileType } from "../server/driverStorageRoutes.js";
+import { detectFileType, buildApplicationReviewPayload } from "../server/driverStorageRoutes.js";
 import { hasDriverKey, requireDriverAccess, issueDriverSession } from "../server/driverStorageAuth.js";
 import type { Request, Response } from "express";
+import type { Driver, ComplianceDocument } from "../src/types.js";
 
 test("file signatures reject renamed active content and detect allowed formats", () => {
   assert.equal(detectFileType(Buffer.from("<script>alert(1)</script>")), undefined);
@@ -44,4 +45,85 @@ test("external authentication accepts only the configured header, never URL keys
     if (previous === undefined) delete process.env.DRIVER_APPLICATION_API_KEY;
     else process.env.DRIVER_APPLICATION_API_KEY = previous;
   }
+});
+
+test("buildApplicationReviewPayload maps CRM driver status and verified files for onboarding app sync", () => {
+  const baseDriver: Driver = {
+    id: "app-00000000-0000-4000-8000-000000000099",
+    fullName: "Manual Review Driver",
+    phone: "+15550199",
+    email: "driver@example.com",
+    tlcLicenseNumber: "1234567",
+    vehicleType: "Green",
+    vehicleMakeModel: "",
+    vehiclePlate: "",
+    vehicleYear: 2026,
+    isWheelchairAccessible: false,
+    documents: { driverLicense: "/api/driver-files/1", insurance: "", registration: "" },
+    operatingBoroughs: [],
+    status: "applied",
+    rating: 0,
+    totalTrips: 0,
+    joinedDate: "2026-12-15",
+    isOnline: false,
+    automatedCheckStatus: "failed",
+    automatedCheckFailures: ["TLC driver license: not active in NYC Open Data"],
+  };
+  const docs: ComplianceDocument[] = [
+    {
+      id: "doc-1",
+      driverId: baseDriver.id,
+      driverName: baseDriver.fullName,
+      docType: "driver_license",
+      title: "driver license",
+      isMandatory: true,
+      fileUrl: "/api/driver-files/1",
+      fileName: "dl.png",
+      fileSize: "100 bytes",
+      fileType: "image/png",
+      expiryDate: "2029-05-03",
+      uploadedAt: "2026-12-15T00:00:00Z",
+      uploadedBy: "driver",
+      status: "verified",
+      version: 1,
+      history: [],
+    },
+    {
+      id: "doc-2",
+      driverId: baseDriver.id,
+      driverName: baseDriver.fullName,
+      docType: "insurance",
+      title: "insurance",
+      isMandatory: true,
+      fileUrl: "/api/driver-files/2",
+      fileName: "ins.png",
+      fileSize: "100 bytes",
+      fileType: "image/png",
+      uploadedAt: "2026-12-15T00:00:00Z",
+      uploadedBy: "driver",
+      status: "pending_review",
+      version: 1,
+      history: [],
+    },
+  ];
+
+  const pending = buildApplicationReviewPayload(baseDriver, docs);
+  assert.equal(pending.status, "pending_review");
+  assert.equal(pending.automatedCheckStatus, "failed");
+  assert.equal(pending.verifiedFiles.length, 1);
+  assert.deepEqual(pending.verifiedFiles[0], {
+    docType: "driver_license",
+    fileUrl: "/api/driver-files/1",
+    expiresOn: "2029-05-03",
+  });
+
+  const approved = buildApplicationReviewPayload({ ...baseDriver, status: "active" }, docs);
+  assert.equal(approved.status, "approved");
+
+  const rejected = buildApplicationReviewPayload(
+    { ...baseDriver, status: "rejected", rejectionReason: "Expired license" },
+    docs,
+  );
+  assert.equal(rejected.status, "rejected");
+  assert.equal(rejected.rejectionReason, "Expired license");
 });

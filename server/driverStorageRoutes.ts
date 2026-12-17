@@ -13,6 +13,30 @@ import { syncEngine } from "./syncEngine.js";
 const vehicles = ["Green", "Go", "Plus", "XL", "Black", "Black XL", "WAV"];
 const statuses = ["applied", "under_review", "active", "suspended", "rejected"];
 const docTypes = ["tlc_license", "driver_license", "insurance", "registration", "inspection", "vehicle_photo", "custom"];
+const automatedCheckStatuses = ["passed", "manual_review", "failed"] as const;
+
+export function buildApplicationReviewPayload(driver: Driver, documents: ComplianceDocument[]) {
+  const status = driver.status === "active"
+    ? "approved"
+    : driver.status === "rejected"
+      ? "rejected"
+      : "pending_review";
+  const verifiedFiles = documents
+    .filter(doc => doc.driverId === driver.id && doc.status === "verified" && Boolean(doc.fileUrl))
+    .map(doc => ({
+      docType: doc.docType,
+      fileUrl: doc.fileUrl,
+      ...(doc.expiryDate ? { expiresOn: doc.expiryDate } : {}),
+    }));
+  return {
+    id: driver.id,
+    status,
+    ...(driver.rejectionReason ? { rejectionReason: driver.rejectionReason } : {}),
+    ...(driver.automatedCheckStatus ? { automatedCheckStatus: driver.automatedCheckStatus } : {}),
+    ...(driver.automatedCheckFailures?.length ? { automatedCheckFailures: driver.automatedCheckFailures } : {}),
+    verifiedFiles,
+  };
+}
 const wrap = (handler: (req: express.Request, res: express.Response) => Promise<unknown>) =>
   (req: express.Request, res: express.Response, next: express.NextFunction) => {
     handler(req, res).catch(next);
@@ -29,11 +53,22 @@ export function detectFileType(bytes: Buffer) {
 async function driverInput(body: any, creating: boolean): Promise<Partial<Driver>> {
   if (!body || typeof body !== "object" || Array.isArray(body)) invalid("Invalid driver payload");
   const data: any = {};
-  for (const field of ["fullName", "phone", "email", "tlcLicenseNumber", "vehicleMakeModel", "vehiclePlate", "notes"]) {
+  for (const field of ["fullName", "phone", "email", "tlcLicenseNumber", "fhvLicenseNumber", "accountId", "vehicleMakeModel", "vehiclePlate", "notes"]) {
     if (body[field] !== undefined) {
-      if (typeof body[field] !== "string" || body[field].length > (field === "notes" ? 5000 : 250)) invalid(`Invalid ${field}`);
+      if (typeof body[field] !== "string" || body[field].length > (field === "notes" ? 15000 : 250)) invalid(`Invalid ${field}`);
       data[field] = body[field].trim();
     }
+  }
+  if (body.automatedCheckStatus !== undefined) {
+    if (!automatedCheckStatuses.includes(body.automatedCheckStatus)) invalid("Invalid automatedCheckStatus");
+    data.automatedCheckStatus = body.automatedCheckStatus;
+  }
+  if (body.automatedCheckFailures !== undefined) {
+    if (!Array.isArray(body.automatedCheckFailures) || body.automatedCheckFailures.length > 30 ||
+      body.automatedCheckFailures.some((v: unknown) => typeof v !== "string" || v.length > 500)) {
+      invalid("Invalid automatedCheckFailures");
+    }
+    data.automatedCheckFailures = body.automatedCheckFailures.map((v: string) => v.trim()).filter(Boolean);
   }
   if (creating && (!data.fullName || !data.phone)) invalid("fullName and phone are required");
   if (body.vehicleType !== undefined) {
@@ -93,9 +128,17 @@ export function registerDriverStorageRoutes(app: express.Express) {
     if (!/^app-[0-9a-f-]{36}$/i.test(id)) invalid("Invalid application ID");
     const review = await driverStorage.getApplicationReview(id);
     if (!review) return res.status(404).json({ error: "Application not found" });
-    res.json({ id, status: getApplicationDecision(review.driver, review.documents),
-      verifiedFiles: review.documents.filter(doc => doc.status === "verified")
-        .map(doc => ({ docType: doc.docType, fileUrl: doc.fileUrl, expiresOn: doc.expiryDate })) });
+    const driver = review.driver as Partial<Driver>;
+    res.json({
+      id,
+      status: getApplicationDecision(review.driver, review.documents),
+      ...(driver.rejectionReason ? { rejectionReason: driver.rejectionReason } : {}),
+      ...(driver.automatedCheckStatus ? { automatedCheckStatus: driver.automatedCheckStatus } : {}),
+      ...(driver.automatedCheckFailures?.length ? { automatedCheckFailures: driver.automatedCheckFailures } : {}),
+      verifiedFiles: review.documents
+        .filter(doc => doc.status === "verified")
+        .map(doc => ({ docType: doc.docType, fileUrl: doc.fileUrl, expiresOn: doc.expiryDate })),
+    });
   }));
 
   app.post(["/api/driver-files", "/api/external/driver-files"],
@@ -142,15 +185,22 @@ export function registerDriverStorageRoutes(app: express.Express) {
     }
     const driver: Driver = {
       id: `app-${randomUUID()}`, fullName: data.fullName!, phone: data.phone!, email: data.email || "",
-      tlcLicenseNumber: data.tlcLicenseNumber || "", vehicleType: data.vehicleType || "Green",
+      tlcLicenseNumber: data.tlcLicenseNumber || "", fhvLicenseNumber: data.fhvLicenseNumber,
+      accountId: data.accountId, vehicleType: data.vehicleType || "Green",
       vehicleMakeModel: data.vehicleMakeModel || "", vehiclePlate: data.vehiclePlate || "",
       vehicleYear: data.vehicleYear || new Date().getFullYear(), isWheelchairAccessible: data.vehicleType === "WAV",
       documents: data.documents || { driverLicense: "", insurance: "", registration: "" },
       operatingBoroughs: data.operatingBoroughs || [], status: "applied", rating: 0, totalTrips: 0,
-      joinedDate: new Date().toISOString().slice(0, 10), isOnline: false, notes: data.notes, avatarUrl: data.avatarUrl
+      joinedDate: new Date().toISOString().slice(0, 10), isOnline: false, notes: data.notes, avatarUrl: data.avatarUrl,
+      automatedCheckStatus: data.automatedCheckStatus,
+      automatedCheckFailures: data.automatedCheckFailures,
     };
     const documents: ComplianceDocument[] = [];
-    for (const [field, docType] of [["driverLicense", "driver_license"], ["insurance", "insurance"], ["registration", "registration"]] as const) {
+    for (const [field, docType, expiryKey] of [
+      ["driverLicense", "driver_license", "driver_license"],
+      ["insurance", "insurance", "insurance"],
+      ["registration", "registration", "inspection_reg"],
+    ] as const) {
       const url = driver.documents[field];
       if (!url) continue;
       const file = await driverStorage.validateFileUrl(url);
@@ -158,9 +208,9 @@ export function registerDriverStorageRoutes(app: express.Express) {
         id: `doc-${randomUUID()}`, driverId: driver.id, driverName: driver.fullName,
         docType, title: docType.replace("_", " "), isMandatory: true,
         fileUrl: url, fileName: file.file_name, fileSize: `${file.size_bytes} bytes`, fileType: file.mime_type,
+        expiryDate: expiryDates[expiryKey],
         uploadedAt: new Date().toISOString(), uploadedBy: req.path.includes("/external/") ? "driver" : "staff",
         status: "pending_review", version: 1, history: [],
-        expiryDate: expiryDates[({driverLicense:"driver_license",insurance:"insurance",registration:"inspection_reg"} as const)[field]]
       });
     }
     await driverStorage.createApplication(driver, documents);
@@ -190,7 +240,28 @@ export function registerDriverStorageRoutes(app: express.Express) {
       }
     }
     const saved = { ...driver, status: req.body.status, rejectionReason: reason };
-    if (driver.id.startsWith("app-")) await driverStorage.saveDriver(saved);
+    if (driver.id.startsWith("app-")) {
+      await driverStorage.saveDriver(saved);
+      if (req.body.status === "active") {
+        const docs = db.getComplianceDocuments({ driverId: driver.id });
+        const originals = (res.locals.storageDocuments as ComplianceDocument[]) || [];
+        for (const existing of docs) {
+          if (existing.status === "pending_review") {
+            const verified = db.verifyComplianceDocument(
+              existing.id,
+              "verified",
+              "Authenticated storage user",
+              "driver_manager",
+              "Approved with driver application",
+            );
+            if (verified) {
+              const original = originals.find(d => d.id === verified.id);
+              await driverStorage.saveDocument(verified, original);
+            }
+          }
+        }
+      }
+    }
     db.updateDriver(saved.id, saved);
     res.json(saved);
   }));
@@ -215,7 +286,7 @@ export function registerDriverStorageRoutes(app: express.Express) {
       driverId, docType: docType as ComplianceDocType, fileUrl,
       fileName: file.file_name, fileType: file.mime_type, fileSize: `${file.size_bytes} bytes`,
       title: typeof req.body.title === "string" ? req.body.title.slice(0, 250) : undefined,
-      expiryDate: req.body.expiryDate || undefined, uploadedBy: "staff"
+      expiryDate: req.body.expiryDate || undefined, uploadedBy: req.get("x-api-key") ? "driver" : "staff"
     }, "driver_manager", "Authenticated storage user");
     const original = (res.locals.storageDocuments as ComplianceDocument[]).find(d => d.driverId === driverId && d.docType === docType);
     if (!original) doc.id = `doc-${randomUUID()}`;
@@ -225,9 +296,15 @@ export function registerDriverStorageRoutes(app: express.Express) {
   }));
   app.put("/api/compliance/documents/:id/verify", wrap(async (req, res) => {
     if (!["verified", "rejected", "pending_review"].includes(req.body.status)) invalid("Invalid verification status");
+    if (req.body.expiryDate !== undefined && req.body.expiryDate !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(req.body.expiryDate)) {
+      invalid("Invalid expiryDate");
+    }
     const doc = db.verifyComplianceDocument(req.params.id, req.body.status, "Authenticated storage user",
       "driver_manager", typeof req.body.reviewerComment === "string" ? req.body.reviewerComment.slice(0, 5000) : undefined);
     if (!doc) return res.status(404).json({ error: "Document not found" });
+    if (typeof req.body.expiryDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.body.expiryDate)) {
+      doc.expiryDate = req.body.expiryDate;
+    }
     const original = (res.locals.storageDocuments as ComplianceDocument[]).find(d => d.id === doc.id);
     await driverStorage.saveDocument(doc, original);
     res.json(doc);

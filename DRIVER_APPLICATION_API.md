@@ -32,8 +32,12 @@ storage sessions do not authorize the external ingestion routes.
 2. `POST /api/external/driver-applications`
    - `Content-Type: application/json`.
    - Required: `fullName`, `phone`.
-   - Optional: `email`, `tlcLicenseNumber`, `vehicleType`, `vehicleMakeModel`,
-     `vehiclePlate`, `vehicleYear`, `operatingBoroughs`, `notes`.
+   - Optional: `email`, `tlcLicenseNumber`, `fhvLicenseNumber`, `accountId`,
+     `vehicleType`, `vehicleMakeModel`, `vehiclePlate`, `vehicleYear`,
+     `operatingBoroughs`, `notes` (up to 15,000 chars),
+     `automatedCheckStatus` (`passed` | `manual_review` | `failed`),
+     `automatedCheckFailures` (`string[]`, up to 30 items),
+     `documentExpiryDates` (`{ driver_license?, insurance?, inspection_reg? }` in `YYYY-MM-DD`).
    - Optional `avatarUrl`: an image `fileUrl` returned in step 1.
    - Optional `documents`: `driverLicense`, `insurance`, `registration`, `tlcDiamond`
      with private uploaded file URLs. No arbitrary remote URLs.
@@ -41,7 +45,13 @@ storage sessions do not authorize the external ingestion routes.
    - Status is always `applied`. IDs, dates, identity and initial metrics are server-owned.
    - Driver license, insurance and registration attachments also enter the
      compliance verification queue in the same transaction as the application.
-3. `GET /api/driver-files/:id`
+3. `GET /api/external/driver-applications/:id/review`
+   - Requires the `x-api-key` header.
+   - Returns `{ id, status, rejectionReason?, automatedCheckStatus?, automatedCheckFailures?, verifiedFiles }`.
+   - `status` maps CRM `active` → `approved`, `rejected` → `rejected`, all other statuses → `pending_review`.
+   - `verifiedFiles` contains `{ docType, fileUrl, expiresOn? }` for every `verified` compliance document on the application.
+   - Approving an `app-...` driver via `POST /api/drivers/:id/status` (`{ status: "active" }`) automatically marks all `pending_review` compliance documents for that application as `verified`.
+4. `GET /api/driver-files/:id`
    - Requires the same header or a storage session.
    - Streams private file bytes; add `?download=1` for an attachment.
    - The API never exposes a public Blob URL.

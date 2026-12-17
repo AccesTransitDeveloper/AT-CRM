@@ -88,14 +88,29 @@ export function createApp() {
 
   // DRIVERS API
   app.get("/api/drivers", async (req, res) => {
-    if (!await synchronizeLiveData(res, { drivers: true })) return;
+    const synced = await syncEngine.syncDrivers().then(() => true).catch(error => {
+      console.error('Live Admin Panel synchronization failed:', error);
+      return false;
+    });
     const { status, search, vehicleType } = req.query as Record<string, string>;
     const drivers = db.getDrivers({ status, search, vehicleType });
+    if (!synced) {
+      const persistedApps = drivers.filter(d => d.id.startsWith("app-"));
+      if (persistedApps.length === 0) {
+        return res.status(502).json({
+          error: 'Live Accessible Transit data is temporarily unavailable. Please try again shortly.'
+        });
+      }
+      res.setHeader("X-AT-Upstream-Warning", "admin-panel-unavailable");
+      return res.json(persistedApps);
+    }
     res.json(drivers);
   });
 
   app.get("/api/drivers/:id", async (req, res) => {
-    if (!await synchronizeLiveData(res, { drivers: true })) return;
+    if (!req.params.id.startsWith("app-")) {
+      if (!await synchronizeLiveData(res, { drivers: true })) return;
+    }
     const driver = db.getDriverById(req.params.id);
     if (!driver) return res.status(404).json({ error: "Driver not found" });
     res.json(driver);
@@ -852,6 +867,57 @@ export function createApp() {
     res.send(csv);
   });
 
+
+  // -------------------- CORE LIVE QR REFERRAL API (MongoDB via AdminPanelClient) --------------------
+  app.get("/api/referrals/core/records", async (req, res) => {
+    try {
+      const { status, search, limit } = req.query as Record<string, string>;
+      const data = await adminPanelClient.fetchCoreReferralRecords({
+        status,
+        search,
+        limit: limit ? Number(limit) : undefined
+      });
+      res.json({ connected: true, ...data });
+    } catch (err: any) {
+      res.status(503).json({
+        connected: false,
+        error: err?.message || "Core referral API is unavailable",
+        summary: { totalInvited: 0, pendingCount: 0, paidCount: 0, rejectedCount: 0, totalPaidOut: 0 },
+        records: []
+      });
+    }
+  });
+
+  app.get("/api/referrals/core/config", async (_req, res) => {
+    try {
+      const data = await adminPanelClient.fetchCoreReferralConfig();
+      res.json({ connected: true, ...data });
+    } catch (err: any) {
+      res.status(503).json({
+        connected: false,
+        error: err?.message || "Core referral config API is unavailable",
+        countries: []
+      });
+    }
+  });
+
+  app.put("/api/referrals/core/config/:countryId", async (req, res) => {
+    try {
+      const data = await adminPanelClient.updateCoreReferralConfig(req.params.countryId, req.body?.referralConfig || {});
+      res.json({ connected: true, ...data });
+    } catch (err: any) {
+      res.status(502).json({ connected: false, error: err?.message || "Failed to update Core referral config" });
+    }
+  });
+
+  app.post("/api/referrals/core/records/:id/payout", async (req, res) => {
+    try {
+      const data = await adminPanelClient.payoutCoreReferralRecord(req.params.id);
+      res.json({ connected: true, ...data });
+    } catch (err: any) {
+      res.status(502).json({ connected: false, error: err?.message || "Failed to trigger referral payout" });
+    }
+  });
 
   // -------------------- REFERRAL PROGRAM API --------------------
   app.get("/api/referrals/settings", (req, res) => {
