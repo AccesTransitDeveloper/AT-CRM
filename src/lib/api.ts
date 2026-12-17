@@ -94,8 +94,8 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(updates)
   }),
-  updateDriverStatus: (id: string, status: string, reason?: string) => request<any>(`/api/drivers/${id}`, {
-    method: 'PUT',
+  updateDriverStatus: (id: string, status: string, reason?: string) => request<any>(`/api/drivers/${id}/status`, {
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ status, rejectionReason: reason })
   }),
