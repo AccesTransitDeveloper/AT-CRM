@@ -73,6 +73,7 @@ export const DriversView: React.FC<DriversViewProps> = ({
   const [applicationFiles, setApplicationFiles] = useState<Record<string, File>>({});
   const [savingApplication, setSavingApplication] = useState(false);
   const [applicationError, setApplicationError] = useState('');
+  const [approvingDriverId, setApprovingDriverId] = useState<string | null>(null);
 
   const getStatusLabel = (status: DriverStatus) => {
     switch (status) {
@@ -101,9 +102,19 @@ export const DriversView: React.FC<DriversViewProps> = ({
     notes: ''
   });
 
+  const newPendingCount = drivers.filter(
+    (d) => d.status === 'applied' || d.status === 'under_review'
+  ).length;
+  const failedChecksCount = drivers.filter(
+    (d) => d.automatedCheckStatus === 'failed'
+  ).length;
+  const activeCount = drivers.filter((d) => d.status === 'active').length;
+
   // Filtered drivers
   const filteredDrivers = drivers.filter((d) => {
-    if (statusFilter === 'failed_checks') {
+    if (statusFilter === 'new_pending') {
+      if (d.status !== 'applied' && d.status !== 'under_review') return false;
+    } else if (statusFilter === 'failed_checks') {
       if (d.automatedCheckStatus !== 'failed') return false;
     } else if (statusFilter !== 'all' && d.status !== statusFilter) {
       return false;
@@ -134,9 +145,15 @@ export const DriversView: React.FC<DriversViewProps> = ({
   };
 
   const handleApprove = async (driverId: string) => {
-    await onUpdateStatus(driverId, 'active');
-    if (selectedDriver && selectedDriver.id === driverId) {
-      setSelectedDriver({ ...selectedDriver, status: 'active' });
+    if (approvingDriverId === driverId) return;
+    setApprovingDriverId(driverId);
+    try {
+      await onUpdateStatus(driverId, 'active');
+      if (selectedDriver && selectedDriver.id === driverId) {
+        setSelectedDriver({ ...selectedDriver, status: 'active' });
+      }
+    } finally {
+      setApprovingDriverId(null);
     }
   };
 
@@ -237,7 +254,8 @@ export const DriversView: React.FC<DriversViewProps> = ({
             className="text-xs bg-slate-800 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-700 focus:outline-none focus:border-sky-500"
           >
             <option value="all">{t('drivers.allStatuses')}</option>
-            <option value="failed_checks">⚠ Автопроверка не пройдена</option>
+            <option value="new_pending">Новые на одобрение ({newPendingCount})</option>
+            <option value="failed_checks">⚠ Автопроверка не пройдена ({failedChecksCount})</option>
             <option value="applied">{t('drivers.statusApplied')}</option>
             <option value="under_review">{t('drivers.statusUnderReview')}</option>
             <option value="active">{t('drivers.statusActive')}</option>
@@ -300,6 +318,73 @@ export const DriversView: React.FC<DriversViewProps> = ({
             <span>{t('drivers.newDriver')}</span>
           </button>
         </div>
+      </div>
+
+      {/* Quick Filter Tabs: One-Click Window for New Drivers Pending Approval */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setStatusFilter('new_pending')}
+          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+            statusFilter === 'new_pending'
+              ? 'bg-amber-500/20 text-amber-200 border-amber-400/60 shadow-sm'
+              : 'bg-slate-900/70 text-slate-300 border-slate-800 hover:border-amber-500/40 hover:text-white'
+          }`}
+        >
+          <Clock className="w-3.5 h-3.5 text-amber-400" />
+          <span>Новые водители (на одобрение)</span>
+          <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-amber-500/25 text-amber-200">
+            {newPendingCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter('failed_checks')}
+          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+            statusFilter === 'failed_checks'
+              ? 'bg-rose-500/20 text-rose-200 border-rose-400/60 shadow-sm'
+              : 'bg-slate-900/70 text-slate-300 border-slate-800 hover:border-rose-500/40 hover:text-white'
+          }`}
+        >
+          <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
+          <span>Автопроверка не пройдена</span>
+          <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-rose-500/25 text-rose-200">
+            {failedChecksCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter('active')}
+          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+            statusFilter === 'active'
+              ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/60 shadow-sm'
+              : 'bg-slate-900/70 text-slate-300 border-slate-800 hover:border-emerald-500/40 hover:text-white'
+          }`}
+        >
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+          <span>Активные</span>
+          <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-emerald-500/25 text-emerald-200">
+            {activeCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter('all')}
+          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+            statusFilter === 'all'
+              ? 'bg-sky-500/20 text-sky-200 border-sky-400/60 shadow-sm'
+              : 'bg-slate-900/70 text-slate-300 border-slate-800 hover:border-sky-500/40 hover:text-white'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5 text-sky-400" />
+          <span>Все</span>
+          <span className="px-1.5 py-0.5 rounded-full text-[11px] bg-slate-800 text-slate-300">
+            {drivers.length}
+          </span>
+        </button>
       </div>
 
       {/* VIEW 1: TABLE VIEW */}
@@ -417,11 +502,12 @@ export const DriversView: React.FC<DriversViewProps> = ({
                             {driver.status === 'applied' || driver.status === 'under_review' ? (
                               <>
                                 <button
+                                  disabled={approvingDriverId === driver.id}
                                   onClick={() => handleApprove(driver.id)}
-                                  className="px-2 py-1 bg-emerald-600/90 hover:bg-emerald-500 text-white rounded text-[11px] font-medium transition-colors"
+                                  className="px-2.5 py-1 bg-emerald-600/90 hover:bg-emerald-500 disabled:opacity-50 text-white rounded text-[11px] font-medium transition-colors"
                                   title={t('drivers.approve')}
                                 >
-                                  {t('drivers.approve')}
+                                  {approvingDriverId === driver.id ? '...' : t('drivers.approve')}
                                 </button>
                                 <button
                                   onClick={() => handleOpenReject(driver)}
